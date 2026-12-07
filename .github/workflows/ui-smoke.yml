@@ -1,8 +1,9 @@
 name: Browser UI smoke
 on:
+  workflow_dispatch:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, 'ci/preflight-*']
 permissions:
   contents: read
 concurrency:

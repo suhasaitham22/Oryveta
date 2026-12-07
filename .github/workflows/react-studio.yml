@@ -1,5 +1,6 @@
 name: React Studio build and browser QA
 on:
+  workflow_dispatch:
   pull_request:
   push:
     branches: [main, 'ci/preflight-*']
