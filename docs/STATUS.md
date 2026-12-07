@@ -72,7 +72,7 @@ Exercised local evidence:
   Supabase requests. Its public manifest reported `preview`, the exact
   commit and `auth_configured: false`; this was not a QA backend deployment.
 
-**Remote preflight is not green.** Pushes did not start Actions, so the same
+**Initial remote preflight was blocked.** Pushes did not start Actions, so the same
 CI, React/auth and legacy-browser workflows were explicitly dispatched.
 The first React/auth attempt and the legacy-browser run ended with
 `startup_failure`, with no jobs or test logs. GitHub's annotation reported
@@ -82,9 +82,18 @@ CI remained queued with zero jobs during the bounded observation.
 Runs: [CI](https://github.com/suhasaitham22/Oryveta/actions/runs/47899909792),
 [React/auth](https://github.com/suhasaitham22/Oryveta/actions/runs/47899910019),
 [legacy browser](https://github.com/suhasaitham22/Oryveta/actions/runs/47899909835).
-No failing application test was reported by those runs, but they do not count
-as passed verification. The candidate remains on `ci/preflight-staged-delivery`;
-PR creation/merge awaits the required preflight rather than bypassing it.
+No failing application test was reported by those initial runs, and they were
+not counted as passed verification.
+
+**Recovery:** the complete preflight subsequently passed at
+`c68efe65e20ea189af9f96eefd56c6c173e819d0`:
+[CI / Python 3.11–3.13 / security / Docker](https://github.com/suhasaitham22/Oryveta/actions/runs/47902799172),
+[React and real Supabase integration](https://github.com/suhasaitham22/Oryveta/actions/runs/47902800135),
+and [legacy browser](https://github.com/suhasaitham22/Oryveta/actions/runs/47902799486).
+PR #57 was then merged to main at `144ec284ab09ddcbbcde0d77d20b14c09f7b6565`;
+its main-branch checks also passed. The staged branch incorporates that merged
+main. Required checks still apply to the final PR head; this recovery does not
+provision hosted stage resources or waive the activation prerequisites below.
 
 All local canary sites used an explicit synthetic development commit identity,
 not a claim that an uncommitted build was a released Git revision. Raw source,
