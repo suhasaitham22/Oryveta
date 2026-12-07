@@ -4,6 +4,12 @@
 
 Production currently serves collaboration and durable analysis, not the new reviewed coding workflow. The working tree adds the project-scoped **Reviewed Evolve** RPCs below; they require the new migration, private Storage bucket and an explicitly provisioned worker. Applying source or signing in does not start inference. No endpoint publishes code to GitHub or deploys it.
 
+The source configuration's hosted SPA rewrite excludes the `api`, `auth`, `assets`, `static`, `studio`,
+`health`, `healthz` and `readyz` path segments (the segment itself or children).
+Absent resources there return HTTP `404`, not a successful HTML app shell.
+In particular, `/api/health` exists only on the self-hosted FastAPI origin;
+a public-page response is not a worker-health signal.
+
 ## Hosted project collaboration
 
 These calls target the configured Supabase project's `/rest/v1` API with the user's authenticated token, not the separate local FastAPI API. PostgreSQL RLS authorizes reads; project mutations use the following RPCs. Apply the schema prerequisites in [IDENTITY-WORKSPACES.md](IDENTITY-WORKSPACES.md) before deploying the client.

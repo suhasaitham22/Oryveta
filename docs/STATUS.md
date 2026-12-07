@@ -59,6 +59,19 @@ Exercised evidence:
   and Docker context. Ruff, Python compilation and installed dependency
   consistency also passed. This local run did not re-run the SQL/browser-auth
   suites or the Python 3.11/3.13 matrix.
+- Live production desktop/mobile browsing found no page errors or horizontal
+  overflow in the public/guest routes. Evidence downloads and guest brief/
+  storyboard exports worked. Supabase Auth health/settings returned `200`;
+  GitHub authorization redirected to GitHub, but sign-in was not completed.
+  The production API did not expose the three Reviewed Evolve tables. That
+  is not a completed migration or authenticated execution verification.
+- The live hosted `/api/health` incorrectly returned `200 text/html` through
+  the SPA fallback. The source rewrite now excludes reserved backend,
+  self-hosted and health paths. Browser smoke reads the actual configured
+  regex rewrites instead of maintaining a different fallback rule; it failed
+  before the fix and passed afterward, including ten HTTP-404 boundary
+  checks and the existing desktop/tablet/mobile flows. This source fix does
+  not itself change the production deployment.
 
 Local execution is not an always-on hosted worker. Continuous hosted operation
 still requires an approved host/capacity plan, a dedicated registered worker

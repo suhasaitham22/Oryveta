@@ -2,7 +2,7 @@
   "version": 2,
   "rewrites": [
     {
-      "source": "/((?!assets/|favicon.ico|.*\\..*).*)",
+      "source": "/((?!(?:api|auth|assets|static|studio|health|healthz|readyz)(?:/|$)|.*\\..*).*)",
       "destination": "/index.html"
     }
   ],
