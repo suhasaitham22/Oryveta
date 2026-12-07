@@ -650,6 +650,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return studio_unavailable()
         return FileResponse(manifest, media_type="application/json")
 
+    @app.get("/studio/release.json")
+    def studio_release():
+        manifest = studio_dist / "release.json"
+        if not manifest.is_file():
+            return studio_unavailable()
+        return FileResponse(manifest, media_type="application/json")
+
     @app.get("/studio/template-license.txt")
     def studio_template_license():
         license_file = studio_dist / "template-license.txt"

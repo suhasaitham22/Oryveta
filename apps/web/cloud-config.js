@@ -1,11 +1,5 @@
-/* Oryveta's dedicated Supabase project; these are PUBLIC browser credentials only.
- * GitHub sign-in is gated OFF until the OAuth provider, exact redirect
- * allowlist, and real sign-in/tenant-isolation smoke tests are completed.
- * Never add GitHub OAuth secrets or Supabase secret/service-role keys here.
+/* The legacy local UI has no implicit hosted identity or production project.
+ * Use the explicitly configured React Studio for hosted collaboration.
+ * Local GitHub/demo sign-in continues through the separate FastAPI engine.
  */
-window.ORYVETA_CLOUD = Object.freeze({
-  url: 'https://nydtmiseclkwauiepqxn.supabase.co',
-  publishableKey: 'sb_publishable_-iMwv7z7moDQ2l84q64K5g_8NopqeMg',
-  githubEnabled: false,
-  emailEnabled: true
-});
+window.ORYVETA_CLOUD = Object.freeze({});

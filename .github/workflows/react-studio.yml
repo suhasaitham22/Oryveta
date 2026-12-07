@@ -1,5 +1,6 @@
 name: React Studio build and browser QA
 on:
+  workflow_dispatch:
   pull_request:
   push:
     branches: [main, 'ci/preflight-*']
@@ -53,7 +54,7 @@ jobs:
           uvicorn oryveta_api.main:app --host 127.0.0.1 --port 8789 >"${RUNNER_TEMP}/oryveta-api.log" 2>&1 &
           api_pid=$!
           trap 'kill "$api_pid" 2>/dev/null || true; wait "$api_pid" 2>/dev/null || true' EXIT
-          for attempt in $(seq 1 30); do
+          for _ in $(seq 1 30); do
             if curl --fail --silent http://127.0.0.1:8789/api/health >/dev/null; then break; fi
             sleep 1
           done

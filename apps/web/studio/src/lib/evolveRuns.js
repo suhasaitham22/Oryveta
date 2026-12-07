@@ -5,7 +5,7 @@
    separated only by work_items.kind = 'evolve'. Artifacts are read from the
    private Storage bucket with the signed-in user's own session, never through a
    public or long-lived URL. */
-import { supabase } from "./identity.js";
+import { client } from "./identity.js";
 
 const WORK_FIELDS =
   "id,project_id,kind,status,goal,source_url,input_digest,evolve_config_sha256," +
@@ -83,7 +83,7 @@ export function goalText(value) {
 export async function listEvolveWork(projectId, signal) {
   return (
     data(
-      await supabase
+      await client()
         .from("work_items")
         .select(WORK_FIELDS)
         .eq("project_id", projectId)
@@ -100,7 +100,7 @@ export async function listEvolveWork(projectId, signal) {
    the item is still queued. */
 export async function readLatestEvolveRun(workItemId, signal) {
   const [run, events] = await Promise.all([
-    supabase
+    client()
       .from("factory_runs")
       .select(RUN_FIELDS)
       .eq("work_item_id", workItemId)
@@ -108,7 +108,7 @@ export async function readLatestEvolveRun(workItemId, signal) {
       .limit(1)
       .abortSignal(signal)
       .maybeSingle(),
-    supabase
+    client()
       .from("factory_run_events")
       .select(EVENT_FIELDS)
       .eq("work_item_id", workItemId)
@@ -126,14 +126,14 @@ export async function readLatestEvolveRun(workItemId, signal) {
    attempt. Both are SELECT-only for project readers and registered workers. */
 export async function readEvolveEvidence(runId, signal) {
   const [stages, artifacts] = await Promise.all([
-    supabase
+    client()
       .from("evolve_stages")
       .select(STAGE_FIELDS)
       .eq("run_id", runId)
       .order("created_at")
       .limit(STAGE_ORDER.length)
       .abortSignal(signal),
-    supabase
+    client()
       .from("evolve_artifacts")
       .select(ARTIFACT_FIELDS)
       .eq("run_id", runId)
@@ -152,7 +152,7 @@ export async function readEvolveEvidence(runId, signal) {
 export async function listEvolveLessons(projectId, signal) {
   return (
     data(
-      await supabase
+      await client()
         .from("evolve_lessons")
         .select(LESSON_FIELDS)
         .eq("project_id", projectId)
@@ -170,7 +170,7 @@ export async function listEvolveLessons(projectId, signal) {
    be retried without queueing a second attempt. */
 export async function submitEvolveWork(projectId, goal, idempotencyKey) {
   const row = data(
-    await supabase
+    await client()
       .rpc("submit_evolve_work", {
         p_project_id: projectId,
         p_goal: goalText(goal),
@@ -185,7 +185,7 @@ export async function submitEvolveWork(projectId, goal, idempotencyKey) {
 /* Shared control: cancel_work_item fences Evolve running and awaiting states too. */
 export async function cancelEvolveWork(workItemIdValue) {
   return data(
-    await supabase.rpc("cancel_work_item", { p_work_item_id: workItemIdValue }).single(),
+    await client().rpc("cancel_work_item", { p_work_item_id: workItemIdValue }).single(),
     "The cancel request failed.",
   );
 }
@@ -211,7 +211,7 @@ export async function decideEvolveWork(workItemIdValue, runId, candidateSha256, 
   if (!HEX64.test(String(candidateSha256 || "")))
     throw new Error("The candidate digest is missing, so this run cannot be decided.");
   const row = data(
-    await supabase
+    await client()
       .rpc("decide_evolve_work", {
         p_work_item_id: workItemIdValue,
         p_run_id: runId,
@@ -228,7 +228,7 @@ export async function decideEvolveWork(workItemIdValue, runId, candidateSha256, 
 
 export async function revokeEvolveLesson(lessonId) {
   return data(
-    await supabase.rpc("revoke_evolve_lesson", { p_lesson_id: lessonId }).single(),
+    await client().rpc("revoke_evolve_lesson", { p_lesson_id: lessonId }).single(),
     "The lesson could not be revoked.",
   );
 }
@@ -252,7 +252,7 @@ export function artifactPath(artifact) {
    private: no signed or public URL is created or retained. */
 export async function downloadEvolveArtifact(artifact) {
   const path = artifactPath(artifact);
-  const { data: blob, error } = await supabase.storage.from(ARTIFACT_BUCKET).download(path);
+  const { data: blob, error } = await client().storage.from(ARTIFACT_BUCKET).download(path);
   if (error)
     throw new Error(
       error.message ||

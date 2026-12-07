@@ -225,6 +225,10 @@ def run() -> None:
             ):
                 page = browser.new_page(viewport=viewport)
                 errors: list[str] = []
+                hosted_requests: list[str] = []
+                page.on("request", lambda request: hosted_requests.append(request.url)
+                        if ".supabase.co/" in request.url or request.url.startswith("https://esm.sh/")
+                        else None)
                 page.on("pageerror", lambda err: errors.append(str(err)))
                 response = page.goto(url, wait_until="networkidle", timeout=30000)
                 assert response is not None and response.status == 200
@@ -240,7 +244,7 @@ def run() -> None:
                 assert not page.locator("#app").is_visible()
                 assert page.locator("#github-login").is_hidden()
                 assert page.locator("#preview-login").is_visible()
-                assert page.locator("#email-login-form").is_visible()
+                assert page.locator("#email-login-form").is_hidden()
                 assert page.locator("#story-tab-build").is_visible()
                 page.locator("#story-tab-build").focus()
                 page.keyboard.press("ArrowRight")
@@ -254,7 +258,6 @@ def run() -> None:
                 if label == "mobile":
                     page.locator("#mobile-menu").click()  # Exit action lives in the collapsible sidebar.
                 assert page.locator("#logout").is_visible()
-                assert page.locator("#logout").get_attribute("aria-label") == "Exit preview"
                 page.locator("#logout").click()
                 page.locator("#login").wait_for(state="visible")
                 assert page.locator("#app").is_hidden()
@@ -284,6 +287,7 @@ def run() -> None:
                 assert page.locator("#github-import").is_visible()
                 assert page.locator("#new-form").count() == 0
                 assert not errors, (label, errors)
+                assert not hosted_requests, "Legacy preview contacted an implicit hosted backend"
                 print(f"PASS {label}: sign-in gate, explicit preview, Start New/Evolve, no JS errors")
                 page.close()
 

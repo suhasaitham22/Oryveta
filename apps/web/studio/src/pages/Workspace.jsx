@@ -49,6 +49,7 @@ export default function Workspace({
   onExit,
   stories,
   selfHosted = false,
+  authConfigured,
   engine,
 }) {
   const location = useLocation();
@@ -321,9 +322,11 @@ export default function Workspace({
             <div className="preview-ribbon">
               <InfoMark />
               <span>
-                {preview
-                  ? "Explore planning tools. Sign in to save projects and share private conversations."
-                  : "Projects and chats are saved. Export Start New and Evolve drafts to keep them."}{" "}
+                {!preview
+                  ? "Projects and chats are saved. Export Start New and Evolve drafts to keep them."
+                  : authConfigured
+                    ? "Explore planning tools. Sign in to save projects and share private conversations."
+                    : "Explore planning tools. This build has no hosted sign-in, so export Start New and Evolve drafts to keep them."}{" "}
                 Code execution requires a configured self-hosted engine.
               </span>
             </div>
@@ -435,7 +438,9 @@ export default function Workspace({
                   <p>
                     {selfHosted
                       ? "Local engine identity is not a Supabase identity. Use the hosted workspace to manage your team; local sessions are never forwarded."
-                      : "Preview mode never creates fake accounts or database entries."}
+                      : authConfigured
+                        ? "Preview mode never creates fake accounts or database entries."
+                        : "This build has no Supabase project, so there is no workspace to create. Nothing here invents an account or a database entry."}
                   </p>
                   {!selfHosted && (
                     <Button onClick={onExit}>

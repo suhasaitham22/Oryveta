@@ -1,6 +1,7 @@
 name: CI
 
 on:
+  workflow_dispatch:
   pull_request:
   push:
     branches: [main, 'ci/preflight-*']
@@ -30,10 +31,10 @@ jobs:
           cache-dependency-path: pyproject.toml
       - run: python -m pip install -e '.[dev]'
       - name: Lint Python
-        run: ruff check apps/api engine tests scripts/production_auth_smoke.py scripts/smoke_coding.py scripts/smoke_reverify.py scripts/evolve_runtime_smoke.py
+        run: ruff check apps/api engine tests scripts/production_auth_smoke.py scripts/smoke_coding.py scripts/smoke_reverify.py scripts/evolve_runtime_smoke.py scripts/release_frontend.py scripts/stage_smoke.py
       - name: Check Python compilation and dependencies
         run: |
-          python -m compileall -q apps/api engine tests scripts/production_auth_smoke.py scripts/smoke_coding.py scripts/smoke_reverify.py scripts/evolve_runtime_smoke.py
+          python -m compileall -q apps/api engine tests scripts/production_auth_smoke.py scripts/smoke_coding.py scripts/smoke_reverify.py scripts/evolve_runtime_smoke.py scripts/release_frontend.py scripts/stage_smoke.py
           python -m pip check
       - name: Check browser JavaScript syntax
         run: |
@@ -98,10 +99,13 @@ jobs:
           # unpublished Oryveta distribution (which has no PyPI advisory ID).
           # Never silently ignore a known vulnerability or scanner failure.
           python -m pip freeze | grep -viE '^oryveta([[:space:]]|=|@)' > /tmp/oryveta-audit.txt
-          ! grep -qiE '^oryveta([[:space:]]|=|@)' /tmp/oryveta-audit.txt
+          if grep -qiE '^oryveta([[:space:]]|=|@)' /tmp/oryveta-audit.txt; then
+            echo "The unpublished application must not appear in the dependency audit input."
+            exit 1
+          fi
           python -m pip_audit --strict --no-deps -r /tmp/oryveta-audit.txt
       - name: Fail on medium/high-confidence security findings
-        run: bandit -q -r apps/api/oryveta_api engine/oryveta_engine -ll -ii
+        run: bandit -q -r apps/api/oryveta_api engine/oryveta_engine scripts/release_frontend.py scripts/stage_smoke.py -ll -ii
 
   container:
     name: Docker build and smoke

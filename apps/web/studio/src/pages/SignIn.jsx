@@ -7,7 +7,7 @@ import { sendEmailLink, signInWithGitHub, authProviders } from "@/lib/identity";
 
 export default SignIn;
 
-function SignIn({ user, selfHosted }) {
+function SignIn({ user, selfHosted, authConfigured }) {
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -16,7 +16,7 @@ function SignIn({ user, selfHosted }) {
      confirmed, or if it cannot be confirmed, OAuth stays disabled and says why. */
   const [providers, setProviders] = useState({ state: "checking" });
   useEffect(() => {
-    if (selfHosted) return;
+    if (selfHosted || !authConfigured) return;
     let live = true;
     authProviders()
       .then((external) => {
@@ -29,7 +29,7 @@ function SignIn({ user, selfHosted }) {
     return () => {
       live = false;
     };
-  }, [selfHosted]);
+  }, [selfHosted, authConfigured]);
   const githubEnabled =
     providers.state === "known" && providers.external.github === true;
   const emailDisabled =
@@ -103,6 +103,20 @@ function SignIn({ user, selfHosted }) {
           </p>
           <Button asChild>
             <Link to="/workspace">Open local workspace</Link>
+          </Button>
+        </div>
+      ) : !authConfigured ? (
+        <div className="surface-panel">
+          <h2>Hosted sign-in is not configured in this build.</h2>
+          <p>
+            This build has no Supabase project, so it cannot create an account,
+            send a link or restore a session. Start New, Evolve and Demo Studio
+            still work: write a brief and export it before closing the page.
+          </p>
+          <Button asChild>
+            <Link to="/workspace">
+              Open the workspace <ArrowRight size={16} />
+            </Link>
           </Button>
         </div>
       ) : user ? (

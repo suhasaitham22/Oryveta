@@ -75,11 +75,17 @@ For the React Studio, Vite 7 requires Node **20.19+ or 22.12+** (CI uses Node 22
 ```bash
 npm --prefix apps/web/studio install
 npm --prefix apps/web/studio run check
-npm --prefix apps/web/studio run build       # hosted dist/
+npm --prefix apps/web/studio run build       # guest-only dist/ unless explicitly configured
 npm --prefix apps/web/studio run build:local # self-hosted dist-local/
 ```
 
 Open `http://127.0.0.1:8000/studio/`, choose **Start New** or **Evolve**, open **Local run**, then choose **Sign in to local demo**. The browser and API must share the same origin/base URL; local demo sign-in is loopback-only and not permitted on public Vercel. `npm --prefix apps/web/studio run check` validates story/evidence contracts. Use `docker compose up --build` only with configured GitHub OAuth for non-demo sign-in. See [CI and quality gates](docs/QUALITY.md).
+
+Local and Git-preview builds no longer borrow the production Supabase project.
+Without an explicit backend pair, hosted sign-in is unavailable while guest
+briefs, storyboards and the separate local engine remain usable. QA, pre-prod
+and production require isolated configuration and a source commit identity.
+See [stage setup, credentials and gated promotion](docs/OPERATIONS.md#staged-frontend-release).
 
 ### Run local Ollama inference
 

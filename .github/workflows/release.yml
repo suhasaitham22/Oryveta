@@ -1,0 +1,55 @@
+name: Staged release
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  checks: read
+concurrency:
+  group: oryveta-staged-release
+  cancel-in-progress: false
+jobs:
+  admission:
+    name: Admit exact tested main revision
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      commit: ${{ steps.revision.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - run: python -m pip install 'httpx==0.28.1'
+      - name: Refuse unreviewed branches or incomplete CI
+        id: revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python scripts/release_frontend.py verify-ci --commit "$GITHUB_SHA"
+          echo "commit=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+  qa:
+    name: QA deployment and real analysis
+    needs: admission
+    uses: ./.github/workflows/deploy-stage.yml
+    with:
+      stage: qa
+      commit: ${{ needs.admission.outputs.commit }}
+    secrets: inherit
+  preprod:
+    name: Pre-production deployment and reviewed repair
+    needs: [admission, qa]
+    uses: ./.github/workflows/deploy-stage.yml
+    with:
+      stage: preprod
+      commit: ${{ needs.admission.outputs.commit }}
+    secrets: inherit
+  production:
+    name: Approved production canary and promotion
+    needs: [admission, preprod]
+    uses: ./.github/workflows/deploy-stage.yml
+    with:
+      stage: production
+      commit: ${{ needs.admission.outputs.commit }}
+    secrets: inherit

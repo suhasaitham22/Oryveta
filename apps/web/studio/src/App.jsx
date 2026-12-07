@@ -9,6 +9,7 @@ import {
 } from "react-router-dom";
 import SiteHeader from "@/components/SiteHeader.jsx";
 import { WorkspaceState } from "@/lib/WorkspaceState.jsx";
+import { describeSupabaseTarget } from "@/lib/publicConfig.js";
 import { useLocalEngine } from "@/lib/localEngine";
 import Footer from "./components/SiteFooter.jsx";
 import { Home, About, WhatWeDo, NotFound } from "./pages/PublicPages.jsx";
@@ -17,6 +18,14 @@ import Pricing from "./pages/Pricing.jsx";
 const Workspace = lazy(() => import("./pages/Workspace.jsx"));
 const SignIn = lazy(() => import("./pages/SignIn.jsx"));
 const selfHosted = import.meta.env.BASE_URL === "/studio/";
+/* A build without a Supabase pair has no hosted identity to restore, so nothing here
+   loads the identity module or contacts a backend. Planning stays usable as a guest. */
+const hostedAuth =
+  !selfHosted &&
+  describeSupabaseTarget({
+    VITE_SUPABASE_URL: import.meta.env.VITE_SUPABASE_URL,
+    VITE_SUPABASE_PUBLISHABLE_KEY: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+  }).state === "configured";
 
 export default function App() {
   return (
@@ -27,7 +36,7 @@ export default function App() {
 }
 function Application() {
   const [user, setUser] = useState(null);
-  const [checking, setChecking] = useState(!selfHosted);
+  const [checking, setChecking] = useState(hostedAuth);
   const [stories, setStories] = useState([]);
   const [toast, setToast] = useState("");
   const engine = useLocalEngine(selfHosted);
@@ -55,7 +64,7 @@ function Application() {
     return () => controller.abort();
   }, [inWorkspace, stories.length]);
   useEffect(() => {
-    if (selfHosted) return;
+    if (!hostedAuth) return;
     let live = true, revision = 0, timer, subscription, identity;
     async function verify() {
       const request = ++revision;
@@ -77,7 +86,7 @@ function Application() {
       identity = await import("./lib/identity");
       if (!live) return;
       verify();
-      const { data } = identity.supabase.auth.onAuthStateChange((event, session) => {
+      const { data } = identity.client().auth.onAuthStateChange((event, session) => {
         if (!live) return;
         clearTimeout(timer);
         if (session) {
@@ -106,8 +115,8 @@ function Application() {
     };
   }, []);
   async function signOut() {
-    const { supabase } = await import("./lib/identity");
-    const { error } = await supabase.auth.signOut();
+    const { client } = await import("./lib/identity");
+    const { error } = await client().auth.signOut();
     if (error) {
       setToast(error.message);
       return;
@@ -125,6 +134,7 @@ function Application() {
       onExit={() => navigate("/sign-in")}
       stories={stories}
       selfHosted={selfHosted}
+      authConfigured={hostedAuth}
       engine={engine}
     />
   );
@@ -156,7 +166,13 @@ function Application() {
             <Route path="/pricing" element={<Pricing />} />
             <Route
               path="/sign-in"
-              element={<SignIn user={user} selfHosted={selfHosted} />}
+              element={
+                <SignIn
+                  user={user}
+                  selfHosted={selfHosted}
+                  authConfigured={hostedAuth}
+                />
+              }
             />
             {[
               "/workspace",

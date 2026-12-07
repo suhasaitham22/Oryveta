@@ -216,6 +216,9 @@ def _check_navigation(page, origin, prefix=""):
 
 
 def _check_hosted(page, base_url):
+    release = page.request.get(f"{base_url}/release.json")
+    assert release.status == 200 and release.json()["auth_configured"] is False
+    page.goto(f"{base_url}/sign-in", wait_until="networkidle")
     for path in ("/api", "/api/health", "/auth", "/auth/local-demo",
                  "/static/missing", "/assets/missing", "/studio/", "/health",
                  "/healthz", "/readyz"):
@@ -266,6 +269,8 @@ def _check_hosted(page, base_url):
 
 
 def _check_local(page, api_url):
+    release = page.request.get(f"{api_url}/studio/release.json")
+    assert release.status == 200 and release.json()["auth_configured"] is False
     deep_response = page.goto(f"{api_url}/studio/about", wait_until="domcontentloaded", timeout=30000)
     assert deep_response is not None and deep_response.status == 200
     page.goto(f"{api_url}/studio", wait_until="domcontentloaded", timeout=30000)
@@ -349,6 +354,9 @@ def run():
                 context = browser.new_context(viewport={"width": width, "height": 880})
                 page = context.new_page()
                 errors = []
+                backend_requests = []
+                page.on("request", lambda request: backend_requests.append(request.url)
+                        if re.match(r"https://[^/]+[.]supabase[.]co(?:/|$)", request.url) else None)
                 page.on("pageerror", lambda error: errors.append(str(error)))
                 if os.environ.get("ORYVETA_SMOKE_API_URL"):
                     _check_pricing_and_evidence(page, api_url, "/studio")
@@ -361,6 +369,7 @@ def run():
                     if label == "desktop":
                         _check_spatial_scene(page, api_url)
                 assert not errors, (label, errors)
+                assert not backend_requests, "Unconfigured/local browser contacted hosted Supabase"
                 scenario = "local API lifecycle" if os.environ.get("ORYVETA_SMOKE_API_URL") else "hosted boundary and contextual story"
                 print("PASS", label, scenario, "overflow")
                 context.close()

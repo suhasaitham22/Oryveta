@@ -12,8 +12,102 @@
 | Local FastAPI/SQLite engine | Separate identity, deterministic starters and bounded read-only source analysis | A bridge that forwards hosted sessions into local tools |
 | Local coding CLI | Model-driven scoped repair, interruption checkpoints and private candidate export; model-free re-verification of an explicitly supplied candidate | Resume/replay, automatic approval, GitHub publication, remote attestation or multi-tenant production isolation |
 | Reviewed Evolve | Source implementation with durable project work, Pydantic AI roles, independent reviews, protected checks, private artifacts, exact-candidate human decisions and scoped lessons; exercised locally below | Operated cloud hosting, private GitHub App publication, automatic deployment or general model-quality qualification |
+| Staged release | Explicit stage/backend/source binding, guest-only unconfigured previews, real worker canaries and a gated frontend promotion workflow | Provisioned QA/pre-prod backends, an active cloud release pipeline or operated worker hosting |
 
 The goal is verifiable maintenance changes for small teams first, then the broader Start New/Evolve factory. Community software is $0; hosted preview capacity and proposed Team pricing remain governed by [PRICING.md](PRICING.md). Consented real-repository outcomes, repeat use, review effort and willingness to pay—not additional website polish—are the next qualification evidence.
+
+## Staged delivery — source and GitHub controls, 2026-12-07
+
+The source candidate adds explicit `dev`, `preview`, `qa`, `preprod` and
+`production` build identities, removes implicit production Supabase clients
+from React and legacy local pages, and publishes credential-free release
+metadata. QA/pre-prod/production require configured, distinct backends and a
+source commit. The release workflow admits only the tested protected-main
+revision, requires a real analysis canary in QA and a real Reviewed Evolve
+canary in pre-prod/production, and promotes a staged production frontend only
+after the canary passes. [Configuration and operating contract](OPERATIONS.md#staged-frontend-release).
+
+Applied and read back on GitHub: `main` now requires PRs, up-to-date branches,
+conversation resolution and nine GitHub Actions checks, enforced for admins;
+force pushes and deletion are disabled. QA/pre-prod/Production are restricted
+to protected branches. Production requires the repository owner's manual
+approval and disables admin bypass. There is only one configured maintainer:
+independent PR approval is **not** enforced, and the owner can approve their
+own release. This is not a claim of independent human review.
+
+Exercised local evidence:
+
+- Both browser targets, nine storyboard contracts and 32 public-configuration
+  boundaries passed. Real desktop/tablet/mobile guest and self-hosted flows
+  passed, including release metadata and zero implicit hosted Supabase
+  requests. Legacy preview/onboarding/navigation checks passed after removing
+  their obsolete expectation that cloud email login is enabled by default.
+- Six schema/migration files and five SQL authorization suites passed on an
+  isolated native Supabase stack. Real email/PKCE, project grants, private
+  conversations, revocation and desktop/mobile configured-auth flows passed.
+- The new stage canary completed real browser-submitted analysis through an
+  independently started worker and verified the downloaded persisted result.
+- The Reviewed Evolve canary completed all seven stages and eight protected
+  checks on a disposable public Click snapshot, downloaded/hash-checked all
+  four private artifacts, and approved the exact candidate through the
+  browser. The model-free verification recorded zero model calls/tokens.
+  Run: `3d2ee6f9-6a9a-4814-ad01-83a7bcadfe6a`; source commit:
+  `08b803cf32ceb2ae6a772c62d5da42757a897d44`. This is the operator-defined
+  memoryview contract, not an upstream bug fix or a model-quality benchmark.
+- A separate project had an enabled registration but no running worker.
+  Its real canary failed with `no_worker` at the bounded deadline and
+  cancelled only its own work item; the cancelled state was read back from
+  PostgreSQL through the normal user's API.
+- Actual frontend packaging checked release identity and emitted scoped
+  Vercel Build Output API configuration. The pinned Vercel CLI was installed
+  and exercised, but its prebuilt dry run refused missing login credentials.
+  No authenticated CLI deployment or promotion is claimed from that check.
+- **1,039 Python tests passed**, with **87.79% branch-inclusive coverage**
+  against the unchanged 84% gate. Real Docker cases used the explicit pinned
+  Linux/arm64 image and approved local context. Ruff, Bandit, compilation and
+  actionlint passed; workflow lint also exposed and corrected an ineffective
+  negated shell audit guard without suppressing a security check.
+- The actual Vercel preview for `c8f8922b9ee719145094bbe32d2a429f07773fd0`
+  passed desktop/mobile navigation, downloads, guest workflows and zero
+  Supabase requests. Its public manifest reported `preview`, the exact
+  commit and `auth_configured: false`; this was not a QA backend deployment.
+
+**Initial remote preflight was blocked.** Pushes did not start Actions, so the same
+CI, React/auth and legacy-browser workflows were explicitly dispatched.
+The first React/auth attempt and the legacy-browser run ended with
+`startup_failure`, with no jobs or test logs. GitHub's annotation reported
+an internal unexpected error, request ID
+`16a6ad3b-f273-11f1-835b-6c1277bdead6`. After one React/auth retry, both it and
+CI remained queued with zero jobs during the bounded observation.
+Runs: [CI](https://github.com/suhasaitham22/Oryveta/actions/runs/47899909792),
+[React/auth](https://github.com/suhasaitham22/Oryveta/actions/runs/47899910019),
+[legacy browser](https://github.com/suhasaitham22/Oryveta/actions/runs/47899909835).
+No failing application test was reported by those initial runs, and they were
+not counted as passed verification.
+
+**Recovery:** the complete preflight subsequently passed at
+`c68efe65e20ea189af9f96eefd56c6c173e819d0`:
+[CI / Python 3.11–3.13 / security / Docker](https://github.com/suhasaitham22/Oryveta/actions/runs/47902799172),
+[React and real Supabase integration](https://github.com/suhasaitham22/Oryveta/actions/runs/47902800135),
+and [legacy browser](https://github.com/suhasaitham22/Oryveta/actions/runs/47902799486).
+PR #57 was then merged to main at `144ec284ab09ddcbbcde0d77d20b14c09f7b6565`;
+its main-branch checks also passed. The staged branch incorporates that merged
+main. Required checks still apply to the final PR head; this recovery does not
+provision hosted stage resources or waive the activation prerequisites below.
+
+All local canary sites used an explicit synthetic development commit identity,
+not a claim that an uncommitted build was a released Git revision. Raw source,
+operator configuration and traces remain private. The disposable local backend
+and its canary/worker credential files were removed after verification.
+
+**Cloud activation remains blocked:** no new paid resources were authorized,
+no hosted QA/pre-prod projects or canary/worker sessions were provisioned,
+and Vercel CLI deployment credentials are absent. Known public production
+configuration was recorded in its GitHub environment, not copied into
+non-production. Production migrations, worker/model hosting and a live
+staged-release execution were not performed. The source disables automatic
+Git deployment from `main` once merged; merging is therefore a deliberate
+cutover to the gated path, not permission to skip missing prerequisites.
 
 ## Readiness assessment and local recovery — 2026-12-06
 
