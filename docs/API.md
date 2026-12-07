@@ -4,6 +4,12 @@
 
 Production currently serves collaboration and durable analysis, not the new reviewed coding workflow. The working tree adds the project-scoped **Reviewed Evolve** RPCs below; they require the new migration, private Storage bucket and an explicitly provisioned worker. Applying source or signing in does not start inference. No endpoint publishes code to GitHub or deploys it.
 
+The source configuration's hosted SPA rewrite excludes the `api`, `auth`, `assets`, `static`, `studio`,
+`health`, `healthz` and `readyz` path segments (the segment itself or children).
+Absent resources there return HTTP `404`, not a successful HTML app shell.
+In particular, `/api/health` exists only on the self-hosted FastAPI origin;
+a public-page response is not a worker-health signal.
+
 ## Hosted project collaboration
 
 These calls target the configured Supabase project's `/rest/v1` API with the user's authenticated token, not the separate local FastAPI API. PostgreSQL RLS authorizes reads; project mutations use the following RPCs. Apply the schema prerequisites in [IDENTITY-WORKSPACES.md](IDENTITY-WORKSPACES.md) before deploying the client.
@@ -152,11 +158,18 @@ GitHub OAuth for login; GitHub App installation-token permissions for selected r
   files are cleaned up; a single `src/` archive is not incorrectly flattened.
 - Imported repositories are **not executed**. Analysis categorizes bounded
   source files and recognizes limited dependency/build manifests
-  (`package.json`, `pyproject.toml`, `requirements.txt`,
+  (`package.json`, `pyproject.toml`, `requirements.txt`, pytest INI configuration,
   `Cargo.toml`, `go.mod`, `pom.xml` and Gradle files).
 - `analysis.summary.technology` contains deterministic ecosystem/framework
   hints, manifest names, test-folder and CI flags. These are *manifest hints*,
   not proof of runtime behavior or compatibility.
+- Test-location hints include conventional directories and existing relative
+  `testpaths` from `pyproject.toml` (`tool.pytest.ini_options`), `pytest.ini`,
+  `tox.ini` or `setup.cfg` (`tool:pytest`). `conventional_test_directories` and
+  `configured_test_roots` explain the shared `test_directory_present` flag and
+  missing-test-directory finding. These are static declarations, not pytest
+  collection or config-precedence emulation: no imported code runs, globs are
+  not expanded, and missing/out-of-snapshot/symlink targets are not credited.
 - `input_fingerprint_sha256` hashes the **entire bounded content** of analyzed
   files and recognized readable manifests with length/path framing, not
   just their first 1000 characters; changes can be compared for stale analyses.

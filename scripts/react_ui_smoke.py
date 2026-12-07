@@ -20,6 +20,7 @@ from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1] / "apps" / "web" / "studio" / "dist"
+HOSTED_REWRITES = json.loads((ROOT.parent.parent / "vercel.json").read_text())["rewrites"]
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -32,12 +33,12 @@ class Handler(SimpleHTTPRequestHandler):
     def translate_path(self, path):
         if "?" in path:
             path = path.split("?", 1)[0]
-        clean = path.strip("/")
-        first = clean.split("/", 1)[0].lower() if clean else ""
-        if clean and "." not in clean and first not in {"api", "auth", "assets", "static"}:
-            path = "/index.html"
-        elif path == "/":
-            path = "/index.html"
+        # Exercise this project's deployed regex rewrites, not an independent
+        # approximation that can hide a production-only routing regression.
+        for rewrite in HOSTED_REWRITES:
+            if re.fullmatch(rewrite["source"], path):
+                path = rewrite["destination"]
+                break
         return super().translate_path(path)
 
 
@@ -215,6 +216,11 @@ def _check_navigation(page, origin, prefix=""):
 
 
 def _check_hosted(page, base_url):
+    for path in ("/api", "/api/health", "/auth", "/auth/local-demo",
+                 "/static/missing", "/assets/missing", "/studio/", "/health",
+                 "/healthz", "/readyz"):
+        response = page.request.get(f"{base_url}{path}")
+        assert response.status == 404, (path, response.status)
     deep_response = page.goto(f"{base_url}/about", wait_until="domcontentloaded", timeout=30000)
     assert deep_response is not None and deep_response.status == 200
     page.goto(f"{base_url}/workspace/new?tab=brief", wait_until="domcontentloaded", timeout=30000)

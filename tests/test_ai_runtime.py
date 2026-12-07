@@ -219,6 +219,10 @@ def test_ollama_provider_uses_fixed_model_and_output_limit(monkeypatch):
      "model": "other-model"},
     {"done": False, "response": "hi", "prompt_eval_count": 1, "eval_count": 1,
      "model": "llama3.2:latest"},
+    {"done": True, "response": "", "thinking": "Unfinished reasoning",
+     "prompt_eval_count": 1, "eval_count": 25, "model": "llama3.2:latest"},
+    {"done": True, "response": " \n\t", "prompt_eval_count": 1, "eval_count": 1,
+     "model": "llama3.2:latest"},
 ])
 def test_ollama_provider_rejects_untrusted_usage(monkeypatch, payload):
     real = httpx.AsyncClient

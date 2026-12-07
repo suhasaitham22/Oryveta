@@ -15,6 +15,69 @@
 
 The goal is verifiable maintenance changes for small teams first, then the broader Start New/Evolve factory. Community software is $0; hosted preview capacity and proposed Team pricing remain governed by [PRICING.md](PRICING.md). Consented real-repository outcomes, repeat use, review effort and willingness to pay—not additional website polish—are the next qualification evidence.
 
+## Readiness assessment and local recovery — 2026-12-06
+
+GitHub `main` at `f37d29fdcaa02f7c88dab6bb0c828c33fee5e5f5` passed
+CI, React Studio browser QA, legacy browser smoke and static preview checks.
+Vercel reported a successful production deployment of that same commit.
+GitHub reported `main` as unprotected; green checks do not enforce review.
+The three open dependency PRs (#44, #52 and #55) were not merged by this assessment.
+
+The local API, separate SQLite worker and loopback-only Ollama service were
+started with isolated application data. No production database migration,
+worker registration, paid capacity or hosted execution rollout was performed.
+
+Exercised evidence:
+
+- Both Studio builds and the nine storyboard contracts passed. Real Chromium
+  passed hosted-style and self-hosted desktop/tablet/mobile navigation, exports,
+  cancellation and reduced-motion flows; the optional spatial renderer also
+  passed its actual canvas interaction check.
+- Real HTTP requests created and exported a Python starter, imported a ZIP,
+  and observed the separate worker complete analysis with the expected syntax
+  finding. These flows use local identity, not hosted Supabase sessions.
+- The real Qwen3 8B text-generation smoke initially failed with an empty answer.
+  The text-only gateway now requests `think: false` and rejects empty/whitespace
+  output instead of returning successful blank text. The unchanged 32-token
+  smoke then passed; a real browser request returned the correct answer to
+  `2 + 2` with two observed output tokens and no page errors. Budgets and
+  conservative failure accounting were not relaxed.
+- The separate real-model repair smoke reached `needs_review` with all seven
+  protected checks passing, seven model turns, six tool calls and 8,415
+  observed tokens. This remains one synthetic repair, not a reliability rate.
+- Fresh model-free re-verification passed seven real-container checks with
+  zero model calls/tokens and refused an out-of-scope candidate before
+  execution (`candidate_scope`). Neither path published a candidate.
+- A configured `testing/` directory reproduced the false missing-tests finding
+  before the analyzer fix. The running API and separate worker now recognize
+  it through `testpaths` without executing tests. New regressions cover absent,
+  malformed and unsafe paths, and configuration-only changes invalidate the
+  analysis fingerprint within the bounded manifest scan.
+- The isolated review branch passed **873 Python tests** with **87.86%
+  branch-inclusive coverage** against the unchanged 84% gate on Python 3.12.
+  Real-container tests used the explicitly selected local Linux/arm64 image
+  and Docker context. Ruff, Python compilation and installed dependency
+  consistency also passed. This local run did not re-run the SQL/browser-auth
+  suites or the Python 3.11/3.13 matrix.
+- Live production desktop/mobile browsing found no page errors or horizontal
+  overflow in the public/guest routes. Evidence downloads and guest brief/
+  storyboard exports worked. Supabase Auth health/settings returned `200`;
+  GitHub authorization redirected to GitHub, but sign-in was not completed.
+  The production API did not expose the three Reviewed Evolve tables. That
+  is not a completed migration or authenticated execution verification.
+- The live hosted `/api/health` incorrectly returned `200 text/html` through
+  the SPA fallback. The source rewrite now excludes reserved backend,
+  self-hosted and health paths. Browser smoke reads the actual configured
+  regex rewrites instead of maintaining a different fallback rule; it failed
+  before the fix and passed afterward, including ten HTTP-404 boundary
+  checks and the existing desktop/tablet/mobile flows. This source fix does
+  not itself change the production deployment.
+
+Local execution is not an always-on hosted worker. Continuous hosted operation
+still requires an approved host/capacity plan, a dedicated registered worker
+session, the applicable migration/configuration and operational ownership.
+Existing historical evidence below is unchanged.
+
 ## Reviewed Evolve — local integration verification, 2026-11-12
 
 Implemented on the existing PostgreSQL work/run/lease authority, with a supervised worker and the project UI. Read-only agent roles use Pydantic AI 2.67.0 and local schema-constrained Ollama responses. Native file tools remain confined to the code editor; the operator's check expectations, grants and execution policy stay outside model control. No competing scheduler or paid model fallback was added.

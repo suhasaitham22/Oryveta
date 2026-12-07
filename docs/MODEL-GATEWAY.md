@@ -38,6 +38,13 @@ The overlay adds `ollama`, a one-shot `ollama-pull` container and a persistent `
 
 **Troubleshooting:** `model_missing` means the configured tag is not installed; run `ollama pull <tag>`. `offline` means the configured Ollama service is unreachable or returned an invalid response. Large models may exceed the 75-second request deadline on slow CPUs; use a smaller model or faster local hardware. The 120-second budget reservation TTL is longer than the model deadline, so failed requests cannot silently escape accounting.
 
+The text gateway requests `think: false` so models such as Qwen3 do not spend
+the entire bounded output allowance on a separate thinking trace. Empty or
+whitespace-only answers are invalid provider output (`502`), not successful
+generations; their reservation is charged conservatively. Models that cannot
+disable thinking may still exhaust a small budget and fail explicitly. The
+gateway never increases the caller's limit or retries with paid inference.
+
 ## Configuration
 
 Install Ollama separately, pull a model that fits your own machine, then set the variables below on the API host:
