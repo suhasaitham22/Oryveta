@@ -152,11 +152,18 @@ GitHub OAuth for login; GitHub App installation-token permissions for selected r
   files are cleaned up; a single `src/` archive is not incorrectly flattened.
 - Imported repositories are **not executed**. Analysis categorizes bounded
   source files and recognizes limited dependency/build manifests
-  (`package.json`, `pyproject.toml`, `requirements.txt`,
+  (`package.json`, `pyproject.toml`, `requirements.txt`, pytest INI configuration,
   `Cargo.toml`, `go.mod`, `pom.xml` and Gradle files).
 - `analysis.summary.technology` contains deterministic ecosystem/framework
   hints, manifest names, test-folder and CI flags. These are *manifest hints*,
   not proof of runtime behavior or compatibility.
+- Test-location hints include conventional directories and existing relative
+  `testpaths` from `pyproject.toml` (`tool.pytest.ini_options`), `pytest.ini`,
+  `tox.ini` or `setup.cfg` (`tool:pytest`). `conventional_test_directories` and
+  `configured_test_roots` explain the shared `test_directory_present` flag and
+  missing-test-directory finding. These are static declarations, not pytest
+  collection or config-precedence emulation: no imported code runs, globs are
+  not expanded, and missing/out-of-snapshot/symlink targets are not credited.
 - `input_fingerprint_sha256` hashes the **entire bounded content** of analyzed
   files and recognized readable manifests with length/path framing, not
   just their first 1000 characters; changes can be compared for stale analyses.

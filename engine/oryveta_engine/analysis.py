@@ -2,11 +2,12 @@
 from __future__ import annotations
 
 import ast
+import configparser
 import hashlib
 import json
 import re
 import tomllib
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 SOURCE_EXTENSIONS = {".py", ".js", ".jsx", ".ts", ".tsx", ".rs", ".go", ".java", ".sql"}
@@ -18,7 +19,16 @@ MAX_MANIFEST_BYTES = 256_000
 MANIFEST_FILES = frozenset({
     "package.json", "pyproject.toml", "requirements.txt", "Cargo.toml",
     "go.mod", "pom.xml", "build.gradle", "build.gradle.kts",
+    "pytest.ini", "tox.ini", "setup.cfg",
 })
+CONVENTIONAL_TEST_DIRS = ("tests", "test", "__tests__")
+# Configuration files pytest itself reads for `testpaths`, with the section that
+# carries them. These are parsed as data only; no configuration is ever executed.
+PYTEST_INI_SECTIONS = (("pytest.ini", "pytest"), ("tox.ini", "pytest"),
+                       ("setup.cfg", "tool:pytest"))
+MAX_TEST_ROOTS = 16
+MAX_TEST_ROOT_PARTS = 8
+MAX_TEST_PATH_DECLARATIONS = 64
 JS_DEPENDENCY_HINTS = {
     "react": "React", "next": "Next.js", "vite": "Vite", "vue": "Vue",
     "svelte": "Svelte", "express": "Express", "@nestjs/core": "NestJS",
@@ -84,14 +94,15 @@ def analyze_repository(root: Path) -> dict[str, Any]:
 
     if not (root / "README.md").is_file():
         _add(findings, "README.md", 0, "maintainability", "medium", "Missing README", "Document how to run, test and maintain the repository.", "high")
-    if not any((root / t).exists() for t in ["tests", "test", "__tests__"]):
+    test_roots = _test_roots(root)
+    if not (test_roots["conventional"] or test_roots["configured"]):
         _add(findings, "", 0, "testing", "medium", "No conventional test directory", "Confirm test coverage and add regression tests before larger refactors.", "medium")
     if (root / "requirements.txt").is_file():
         for number, line in enumerate((root / "requirements.txt").read_text(errors="replace").splitlines(), 1):
             line = line.strip()
             if line and not line.startswith("#") and not any(x in line for x in ["==", "@", ">=", "~="]):
                 _add(findings, "requirements.txt", number, "dependencies", "low", "Unconstrained dependency", "Pin or constrain this dependency to improve reproducibility.", "high")
-    technologies = _profile_repository(root, manifest_paths, fingerprint, counts)
+    technologies = _profile_repository(root, manifest_paths, fingerprint, counts, test_roots)
     kind = _language_label(counts)
     counts_by_type = {k: len([x for x in findings if x["category"] == k]) for k in {x["category"] for x in findings}}
     summary = {
@@ -180,8 +191,118 @@ def _language_label(counts: dict[str, int]) -> str:
     return "Mixed"
 
 
+def _test_roots(root: Path) -> dict[str, list[str]]:
+    """Test locations that really exist in this snapshot.
+
+    Conventional folders are reported as before. `configured` additionally
+    credits roots the repository declares in pytest configuration it already
+    ships, so a valid non-standard layout such as pytest's own `testing/` is
+    not reported as missing tests. Configuration is read as data only: nothing
+    here collects, imports or runs a test.
+    """
+    conventional = [name for name in CONVENTIONAL_TEST_DIRS if _is_real_directory(root / name)]
+    configured = [name for name in _declared_test_paths(root) if name not in conventional]
+    return {"conventional": conventional, "configured": configured}
+
+
+def _is_real_directory(path: Path) -> bool:
+    try:
+        return not path.is_symlink() and path.is_dir()
+    except OSError:
+        return False
+
+
+def _declared_test_paths(root: Path) -> list[str]:
+    """Declared pytest `testpaths` that exist as real paths inside the snapshot."""
+    accepted: list[str] = []
+    for value in _pytest_testpath_declarations(root):
+        if len(accepted) >= MAX_TEST_ROOTS:
+            break
+        relative = _safe_snapshot_path(value)
+        if relative is None:
+            continue
+        target = root / relative
+        try:
+            # A symlink, a missing path or anything resolving outside the
+            # snapshot is never credited, whatever the configuration claims.
+            if target.is_symlink() or not (target.is_dir() or target.is_file()):
+                continue
+            if not target.resolve().is_relative_to(root):
+                continue
+        except OSError:
+            continue
+        name = relative.as_posix()
+        if name not in accepted:
+            accepted.append(name)
+    return accepted
+
+
+def _safe_snapshot_path(value: str) -> PurePosixPath | None:
+    """Accept only a plain relative path: no absolute roots, escapes or globs."""
+    text = value.strip().strip("'\"").strip()
+    if not text or "\x00" in text or "\\" in text or any(character in text for character in "*?["):
+        return None
+    relative = PurePosixPath(text)
+    if (relative.is_absolute() or not relative.parts
+            or len(relative.parts) > MAX_TEST_ROOT_PARTS
+            or any(part in {"", ".", ".."} or ":" in part for part in relative.parts)
+            or any(part in SKIP_DIRS for part in relative.parts)):
+        return None
+    return relative
+
+
+def _pytest_testpath_declarations(root: Path) -> list[str]:
+    """Raw `testpaths` entries from the configuration files pytest itself reads."""
+    declared: list[str] = []
+    text = _read_small_text(root / "pyproject.toml")
+    if text is not None:
+        try:
+            tool = tomllib.loads(text).get("tool")
+            table = tool.get("pytest") if isinstance(tool, dict) else None
+            options = table.get("ini_options") if isinstance(table, dict) else None
+            if isinstance(options, dict):
+                declared += _testpath_entries(options.get("testpaths"))
+        except (ValueError, TypeError, AttributeError):
+            # A malformed manifest declares no test root and is never executed.
+            pass
+    for name, section in PYTEST_INI_SECTIONS:
+        text = _read_small_text(root / name)
+        if text is None:
+            continue
+        parser = configparser.ConfigParser(interpolation=None)
+        try:
+            parser.read_string(text)
+            if parser.has_option(section, "testpaths"):
+                declared += _testpath_entries(parser.get(section, "testpaths"))
+        except (configparser.Error, ValueError, TypeError):
+            continue
+    return declared[:MAX_TEST_PATH_DECLARATIONS]
+
+
+def _testpath_entries(value: object) -> list[str]:
+    """`testpaths` is a whitespace-separated ini list or a TOML array of strings."""
+    if isinstance(value, str):
+        return value.split()
+    if isinstance(value, list):
+        return [item for item in value if isinstance(item, str)]
+    return []
+
+
+def _read_small_text(path: Path) -> str | None:
+    """Read a bounded configuration file as text, or report nothing readable."""
+    try:
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_MANIFEST_BYTES:
+            return None
+        raw = path.read_bytes()
+        if len(raw) > MAX_MANIFEST_BYTES:
+            return None
+        return raw.decode("utf-8")
+    except (OSError, UnicodeError):
+        return None
+
+
 def _profile_repository(root: Path, paths: list[Path], fingerprint: Any,
-                        counts: dict[str, int]) -> dict[str, Any]:
+                        counts: dict[str, int], test_roots: dict[str, list[str]]) -> dict[str, Any]:
     """Best-effort, bounded manifest detection; never run install scripts or code."""
     frameworks: set[str] = set()
     package_managers: set[str] = set()
@@ -253,8 +374,9 @@ def _profile_repository(root: Path, paths: list[Path], fingerprint: Any,
             # An invalid manifest is reported as unreadable, never executed.
             unreadable.append(relative)
 
-    has_tests = any((root / directory).is_dir()
-                    for directory in ("tests", "test", "__tests__"))
+    # The same evidence drives the missing-test finding, so metadata and the
+    # warning can never disagree about what this snapshot actually contains.
+    has_tests = bool(test_roots["conventional"] or test_roots["configured"])
     has_ci = ((root / ".github" / "workflows").is_dir()
               or (root / ".gitlab-ci.yml").is_file()
               or (root / "azure-pipelines.yml").is_file())
@@ -272,6 +394,8 @@ def _profile_repository(root: Path, paths: list[Path], fingerprint: Any,
         "manifests": detected_manifests,
         "unreadable_manifests": sorted(set(unreadable)),
         "test_directory_present": has_tests,
+        "conventional_test_directories": test_roots["conventional"],
+        "configured_test_roots": test_roots["configured"],
         "ci_config_present": has_ci,
         "confidence": "manifest-derived hints, not runtime verification",
     }

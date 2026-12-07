@@ -98,12 +98,14 @@ class OllamaProvider:
             raise ValueError("Temperature is out of range")
         # asyncio.wait_for bounds total time, including a peer that trickles
         # bytes to defeat a socket read timeout. No environment proxy is used.
+        # This bounded text-only surface needs an answer, not a separate
+        # thinking trace that can consume the entire output allowance.
         async def call():
             async with httpx.AsyncClient(timeout=MODEL_TIMEOUT_SECONDS,
                                          trust_env=False, follow_redirects=False) as client:
                 async with client.stream(
                     "POST", f"{self.base_url}/api/generate",
-                    json={"model": self.model, "prompt": prompt, "stream": False,
+                    json={"model": self.model, "prompt": prompt, "stream": False, "think": False,
                           "options": {"num_predict": max_output_tokens,
                                       "temperature": temperature}},
                 ) as response:
@@ -116,7 +118,8 @@ class OllamaProvider:
         text = payload.get("response")
         used_prompt = payload.get("prompt_eval_count")
         used_output = payload.get("eval_count")
-        if (not isinstance(text, str) or len(text.encode("utf-8")) > 16384 or
+        if (not isinstance(text, str) or not text.strip() or
+                len(text.encode("utf-8")) > 16384 or
                 type(used_prompt) is not int or type(used_output) is not int or
                 not 0 <= used_prompt <= ceiling or
                 not 0 <= used_output <= max_output_tokens):
