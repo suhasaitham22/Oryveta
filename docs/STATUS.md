@@ -67,10 +67,29 @@ Exercised local evidence:
   Linux/arm64 image and approved local context. Ruff, Bandit, compilation and
   actionlint passed; workflow lint also exposed and corrected an ineffective
   negated shell audit guard without suppressing a security check.
+- The actual Vercel preview for `c8f8922b9ee719145094bbe32d2a429f07773fd0`
+  passed desktop/mobile navigation, downloads, guest workflows and zero
+  Supabase requests. Its public manifest reported `preview`, the exact
+  commit and `auth_configured: false`; this was not a QA backend deployment.
+
+**Remote preflight is not green.** Pushes did not start Actions, so the same
+CI, React/auth and legacy-browser workflows were explicitly dispatched.
+The first React/auth attempt and the legacy-browser run ended with
+`startup_failure`, with no jobs or test logs. GitHub's annotation reported
+an internal unexpected error, request ID
+`16a6ad3b-f273-11f1-835b-6c1277bdead6`. After one React/auth retry, both it and
+CI remained queued with zero jobs during the bounded observation.
+Runs: [CI](https://github.com/suhasaitham22/Oryveta/actions/runs/47899909792),
+[React/auth](https://github.com/suhasaitham22/Oryveta/actions/runs/47899910019),
+[legacy browser](https://github.com/suhasaitham22/Oryveta/actions/runs/47899909835).
+No failing application test was reported by those runs, but they do not count
+as passed verification. The candidate remains on `ci/preflight-staged-delivery`;
+PR creation/merge awaits the required preflight rather than bypassing it.
 
 All local canary sites used an explicit synthetic development commit identity,
 not a claim that an uncommitted build was a released Git revision. Raw source,
-operator configuration, sessions and traces remain private.
+operator configuration and traces remain private. The disposable local backend
+and its canary/worker credential files were removed after verification.
 
 **Cloud activation remains blocked:** no new paid resources were authorized,
 no hosted QA/pre-prod projects or canary/worker sessions were provisioned,
