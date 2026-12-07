@@ -24,7 +24,7 @@ Production collaboration and durable analysis are deployed; an operated cloud co
 | `preview/` | Archived standalone static prototype, retained for history; it must never be Vercel's project root and is not published on any environment |
 | `apps/web/vercel.json` | Hosted build settings (`cd studio` install/build, output `studio/dist`), the SPA fallback rewrite that excludes assets and dotted paths, and the restrictive security headers including the `connect-src` policy |
 | `apps/web/cloud-auth.js` | Supabase Auth PKCE adapter and owner-scoped workspace data client; inactive until configured |
-| `apps/web/cloud-config.js` | Public-only Supabase project URL and publishable key placeholders |
+| `apps/web/cloud-config.js` | Intentionally unconfigured legacy cloud adapter; no implicit production endpoint or key. Hosted collaboration uses the explicitly stage-configured React Studio |
 | `supabase/schema.sql` | Owner-initiated workspaces, membership trigger and per-row authorization policies |
 | `supabase/migrations/durable_factory_runtime.sql` | Work items, fenced runs, typed run events, per-project worker registrations and the unexposed lease table |
 | `supabase/migrations/retained_attribution_and_lease_clock.sql` | Forward repair for retained actor deletion and lease deadlines/expiry after lock waits; apply after the durable-runtime migration |

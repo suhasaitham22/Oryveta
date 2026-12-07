@@ -28,7 +28,7 @@ The browser may close while an approved task continues. A lightweight cloud coor
 
 Target: web/mobile/Slack → shared authenticated operations → PostgreSQL work and grants → scoped Python worker lease → isolated tool execution → independent verifier → artifacts and audit receipts → permission-checked progress/notifications.
 
-Today the first three hops are deployed; the worker lease is exercised only by an operator-started local process, and isolated tool execution plus independent verification exist only in the separate operator-run local CLI documented in [IMPLEMENTATION.md](IMPLEMENTATION.md#local-verified-repair-cli). Those two halves are not connected.
+The hosted control plane is deployed. Reviewed Evolve connects durable work to scoped repair, independent verification, private artifacts and human decisions in source, with isolated local end-to-end evidence in [STATUS.md](STATUS.md). No always-on cloud worker operates that path. The standalone CLI remains a separate operator entry point; a successful local canary is not a remote production rollout.
 
 ## $0 software vs $0 infrastructure
 
@@ -36,4 +36,4 @@ Apache-2.0 source and open-weight model support have **no Oryveta license cost**
 
 ## Environment stages
 
-Local demo → public UI preview → private integration preview with real OAuth/database → remote worker sandbox test → production pilot with reviewed security, backups and rollback. The hosted control plane is at the third stage; the remote worker sandbox stage is not started. A READY deployment is not proof a multi-tenant SaaS is production safe.
+The release source defines dev/local verification, QA, pre-production and manually approved Production; see [stage configuration and promotion gates](OPERATIONS.md#staged-frontend-release). GitHub environment names and Vercel URLs do not provision separate databases, storage or workers. Each hosted stage needs explicit isolated resources and identities. An unconfigured Git preview is guest-only, never a fallback to production Supabase. Under the current no-new-paid-resources constraint, unavailable hosting capacity or entitlement is a blocker, not permission to share production state or claim continuous operation.

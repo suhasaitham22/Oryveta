@@ -1,5 +1,10 @@
 {
   "version": 2,
+  "git": {
+    "deploymentEnabled": {
+      "main": false
+    }
+  },
   "rewrites": [
     {
       "source": "/((?!(?:api|auth|assets|static|studio|health|healthz|readyz)(?:/|$)|.*\\..*).*)",

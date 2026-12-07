@@ -2,7 +2,7 @@
    helpers—authorize every read and write. Role checks exported here are presentation only:
    a hidden button is never the thing that stops an unauthorized write.
    Projects are persisted briefs and metadata. Nothing here starts or reports a run. */
-import { supabase } from "./identity.js";
+import { client } from "./identity.js";
 
 /* Owner is the creator and is never granted through an invitation. */
 export const INVITABLE_ROLES = ["admin", "engineer", "reviewer", "viewer"];
@@ -70,7 +70,7 @@ function recipientTarget(recipient) {
 export async function listProjects() {
   return (
     data(
-      await supabase
+      await client()
         .from("projects")
         .select(PROJECT_FIELDS)
         .order("created_at", { ascending: false })
@@ -84,7 +84,7 @@ export async function listProjectRoles(user) {
   if (!user?.id) throw Error("Authentication required");
   return (
     data(
-      await supabase
+      await client()
         .from("project_memberships")
         .select(MEMBER_FIELDS)
         .eq("user_id", user.id)
@@ -97,7 +97,7 @@ export async function listProjectMembers(projectId) {
   if (!projectId) throw Error("Select a project first");
   return (
     data(
-      await supabase
+      await client()
         .from("project_memberships")
         .select(MEMBER_FIELDS)
         .eq("project_id", projectId)
@@ -113,7 +113,7 @@ export async function listSentProjectInvitations(projectId) {
   if (!projectId) throw Error("Select a project first");
   return (
     data(
-      await supabase
+      await client()
         .from("project_invitations")
         .select(INVITATION_FIELDS)
         .eq("project_id", projectId)
@@ -129,7 +129,7 @@ export async function createProject(user, workspaceId, { name, brief, kind, sour
   if (!workspaceId) throw Error("Choose a workspace for this project");
   if (!PROJECT_KINDS.includes(kind)) throw Error("Choose a project type");
   return data(
-    await supabase
+    await client()
       .rpc("create_project", {
         p_workspace_id: workspaceId,
         p_name: text(name, "Project name", { min: 2, max: 80 }),
@@ -145,7 +145,7 @@ export async function createProject(user, workspaceId, { name, brief, kind, sour
 export async function updateProject(projectId, { name, brief, sourceUrl: source }) {
   if (!projectId) throw Error("Select a project first");
   return data(
-    await supabase
+    await client()
       .rpc("update_project", {
         p_project_id: projectId,
         p_name: text(name, "Project name", { min: 2, max: 80 }),
@@ -161,7 +161,7 @@ export async function inviteProjectMember(projectId, recipient, role) {
   if (!projectId) throw Error("Select a project first");
   if (!INVITABLE_ROLES.includes(role)) throw Error("Choose a role to grant");
   return data(
-    await supabase
+    await client()
       .rpc("invite_project_member", {
         p_project_id: projectId,
         p_recipient: recipientTarget(recipient),
@@ -177,7 +177,7 @@ export async function inviteProjectMember(projectId, recipient, role) {
 export async function listProjectInvitations() {
   return (
     data(
-      await supabase
+      await client()
         .rpc("list_project_invitations")
         .select("id,project_id,project_name,invited_by,role,created_at"),
       "Could not load your invitations",
@@ -187,7 +187,7 @@ export async function listProjectInvitations() {
 export async function acceptProjectInvitation(invitationId) {
   if (!invitationId) throw Error("Invitation is no longer available");
   return data(
-    await supabase
+    await client()
       .rpc("accept_project_invitation", { p_invitation_id: invitationId })
       .select("project_id")
       .single(),
@@ -197,7 +197,7 @@ export async function acceptProjectInvitation(invitationId) {
 export async function revokeProjectMember(projectId, userId) {
   if (!projectId || !userId) throw Error("Select a member to remove");
   data(
-    await supabase.rpc("revoke_project_member", {
+    await client().rpc("revoke_project_member", {
       p_project_id: projectId,
       p_user_id: userId,
     }),
@@ -207,7 +207,7 @@ export async function revokeProjectMember(projectId, userId) {
 export async function cancelProjectInvitation(invitationId) {
   if (!invitationId) throw Error("Invitation is no longer available");
   data(
-    await supabase.rpc("cancel_project_invitation", {
+    await client().rpc("cancel_project_invitation", {
       p_invitation_id: invitationId,
     }),
     "Could not cancel this invitation",

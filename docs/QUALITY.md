@@ -16,6 +16,11 @@
 
 The React Studio gate must build both deployment targets: `npm --prefix apps/web/studio run build` (`dist`, hosted root) and `npm --prefix apps/web/studio run build:local` (`dist-local`, self-hosted `/studio/`). Compiled browser checks must cover direct route reloads, Back/Forward, breadcrumb navigation, draft retention, keyboard/mobile headers, and reduced-motion behavior across the current public routes (`/`, `/about`, `/what-we-do`, `/pricing`, `/sign-in`) and the signed-in workspace. HTTP checks must confirm extensionless routes receive the app shell while reserved API-like paths remain `404`. Each allowlisted dotted distribution file must have a **positive** check that it is actually served — `demo-stories.json`, `template-license.txt`, `geist-license.txt`, `repair-example.json`, `repair-example.patch` — because a built file with no route is silently a `404`, and a negative-only "dotted paths 404" assertion cannot catch that. Any other dotted path must stay `404`, and an absent self-hosted build must remain an honest `503`.
 
+`release.json` is also an explicitly served build artifact. Guest/self-hosted
+browser checks must observe no implicit hosted Supabase requests, including
+when the sign-in route is opened. Stage configuration rejects production
+bindings in non-production builds before emission.
+
 GitHub Actions workflows use minimal read permissions, SHA-pinned official actions, no credentials persisted by checkout, per-job timeouts, and pull-request concurrency cancellation. Dependabot checks Python, GitHub Actions and Docker dependencies weekly. A scheduled weekly security scan runs even when there are no PRs.
 
 Browser jobs pin Playwright `1.64.1` and install Chromium with `--with-deps`, matching the real-auth integration job. The older `1.55.0` pin fails browser provisioning on GitHub's Ubuntu 26 runners; unsupported-host failures must not be bypassed or mistaken for application test failures.
@@ -66,7 +71,7 @@ That early hardening preflight passed 61 tests locally at the time; it is a hist
 
 ## Required repository protection (manual GitHub admin configuration)
 
-Repository **Settings → Branches / Rulesets** should protect `main` by requiring a PR, approval, conversation resolution, and successful status checks for **Static checks**, each **Tests / Python** matrix job, **Dependency and source security**, and **Docker build and smoke**. Require branches to be up to date, prevent force pushes and deletions, and restrict bypasses. The connected GitHub integration does not currently provide permission to configure branch protection; **these settings are not claimed to be active**.
+Repository **Settings → Branches / Rulesets** should protect `main` with required PRs, conversation resolution, up-to-date branches and successful static, Python matrix, security, Docker and browser/auth checks. Prevent force pushes/deletions and enforce the rules for administrators. Require independent PR approval when another qualified maintainer is available; a sole maintainer's manual Production approval is an explicit limitation, not independent review. Effective settings and that limitation are recorded in [STATUS.md](STATUS.md); workflow source alone does not configure GitHub protection.
 
 ## Production gates not yet satisfied
 
