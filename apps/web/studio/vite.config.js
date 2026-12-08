@@ -5,10 +5,11 @@ import path from "node:path";
 import { readFileSync } from "node:fs";
 import { RELEASE_MANIFEST_FILE, resolvePublicConfig } from "./src/lib/publicConfig.js";
 
-/* Publishes the build's own public identity beside the bundle: stage, source commit
-   and the single backend origin it is allowed to reach. Deployment packaging scopes
-   connect-src from it and the stage canary checks the site it is about to exercise
-   against it. It carries no credential. */
+/* Publishes the build's own public identity beside the bundle: stage, source commit,
+   the single backend origin it is allowed to reach and whether it may submit durable
+   runtime work. The read-only release verifier checks the deployed site against it
+   and the stage canary checks the site it is about to exercise. It carries no
+   credential, and declaring execution available is not a worker health claim. */
 function releaseManifest(release) {
  return {
   name: "oryveta-release-manifest",
@@ -26,8 +27,9 @@ export default defineConfig(({mode}) => {
  /* The build gate. An incomplete, privileged, cross-stage or unsafe configuration
     throws here, before a bundle exists. */
  const { release } = resolvePublicConfig(loadEnv(mode, process.cwd(), "VITE_"), process.env);
- // Git previews use the checked-in Vercel configuration; staged CLI releases
- // instead receive an exact-origin CSP from release_frontend.py.
+ // Every deployment is a Vercel Git deployment and serves the reviewed headers in
+ // ../vercel.json, so a configured backend the CSP will not allow is a build error
+ // rather than a page that cannot reach its own database.
  if (process.env.VERCEL === "1" && release.auth_configured) {
   const config = JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url), "utf8"));
   const policy = config.headers.flatMap((rule) => rule.headers)

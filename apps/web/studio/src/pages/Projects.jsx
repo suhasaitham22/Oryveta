@@ -15,9 +15,22 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import * as projectsApi from "@/lib/projects.js";
+import { describeExecution } from "@/lib/publicConfig.js";
 import { useWorkspaceState } from "@/lib/WorkspaceState.jsx";
 import ProjectAnalysis from "@/components/ProjectAnalysis.jsx";
 import ProjectEvolve from "@/components/ProjectEvolve.jsx";
+
+/* Static member reads, so the bundler substitutes the values its build gate
+   accepted. A build whose stage declares execution unavailable mounts neither
+   durable-runtime panel: it submits no work and reads no runtime tables, while
+   project metadata, membership, private conversations and the separate self-hosted
+   local engine keep working exactly as before. */
+const execution = describeExecution({
+  VITE_SUPABASE_URL: import.meta.env.VITE_SUPABASE_URL,
+  VITE_SUPABASE_PUBLISHABLE_KEY: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+  VITE_ORYVETA_STAGE: import.meta.env.VITE_ORYVETA_STAGE,
+  VITE_ORYVETA_EXECUTION_ENABLED: import.meta.env.VITE_ORYVETA_EXECUTION_ENABLED,
+});
 
 /* PostgreSQL authorizes project metadata, membership, bounded analysis and reviewed
    Evolve work. UI role checks only shape controls; an analysis never executes
@@ -509,8 +522,36 @@ export default function Projects({ user, preview, onExit }) {
               </Button>
             )}
           </form>
-          {active && <ProjectAnalysis key={active.id} project={active} role={role} />}
-          {active && <ProjectEvolve key={`evolve:${active.id}`} project={active} role={role} />}
+          {active &&
+            (execution.enabled ? (
+              <>
+                <ProjectAnalysis key={active.id} project={active} role={role} />
+                <ProjectEvolve
+                  key={`evolve:${active.id}`}
+                  project={active}
+                  role={role}
+                />
+              </>
+            ) : (
+              <section
+                className="surface-panel"
+                aria-labelledby="project-execution-heading"
+              >
+                <h2
+                  id="project-execution-heading"
+                  className="panel-head-title"
+                >
+                  <LockKeyhole size={18} aria-hidden="true" />
+                  Repository analysis and Evolve
+                </h2>
+                <p className="panel-note">
+                  {execution.reason} This build does not queue work or request run
+                  history. This project keeps its brief, its membership and its
+                  private conversations, and the self-hosted local engine is a
+                  separate path that is unaffected.
+                </p>
+              </section>
+            ))}
           {active && (
             <section
               className="surface-panel"

@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "stage": "production",
+  "repository": "suhasaitham22/Oryveta",
+  "branch": "main",
+  "site_origin": "https://oryveta.vercel.app",
+  "supabase_origin": "https://nydtmiseclkwauiepqxn.supabase.co",
+  "supabase_project_ref": "nydtmiseclkwauiepqxn",
+  "supabase_publishable_key": "sb_publishable_-iMwv7z7moDQ2l84q64K5g_8NopqeMg",
+  "execution_enabled": false
+}

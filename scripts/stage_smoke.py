@@ -1,10 +1,10 @@
 """Staged delivery canary: one real work item through one deployed Oryveta stage.
 
-What this is. A bounded, fail-closed check that a *deployed* stage (dev, qa,
-preprod or production) is wired to the Supabase project it claims, that the
-signed-in browser flow really submits durable work, that a separately operated
-worker really completes it, and that the private evidence a human decides on is
-exactly the evidence the worker produced.
+What this is. A bounded, fail-closed check that a *deployed* stage (dev or
+production) is wired to the Supabase project it claims, that the stage really
+has execution enabled, that the signed-in browser flow really submits durable
+work, that a separately operated worker really completes it, and that the
+private evidence a human decides on is exactly the evidence the worker produced.
 
 What this is not. It is not a provisioning tool, a migration, an identity
 factory or a worker. It creates no account, applies no SQL, starts no worker
@@ -18,12 +18,15 @@ source URL, and for --kind evolve the goal plus the operator's configured
 engine/configuration digests. A service-role, secret or personal access key is
 refused: this canary only ever holds authority an ordinary signed-in person has.
 
-Stage targeting. The known production Supabase project is a deny target for
-dev, qa and preprod, and a requirement for production. dev may use loopback
-origins; every other stage must be https. The deployed /release.json manifest
-must already agree with --stage, --commit, --supabase-origin and the project
-reference derived from it, and it is re-read at the end so a deployment swapped
-underneath the canary is reported as a stale identity rather than a pass.
+Stage targeting. The known production Supabase project is a deny target for dev
+and a requirement for production; dev and production are the only stages there
+are. dev may use loopback origins; production must be https. The deployed
+/release.json manifest must already be schema version 2 and already agree with
+--stage, --commit, --supabase-origin and the project reference derived from it,
+and it must declare execution_enabled - a stage whose reviewed policy has
+execution off is refused before any Auth call, session or submission. The
+manifest is re-read at the end so a deployment swapped underneath the canary is
+reported as a stale identity rather than a pass.
 
 Privacy. Credentials are sent to the configured Supabase origin only, never
 through a redirect, and the optional ORYVETA_VERCEL_BYPASS_SECRET is attached
@@ -59,7 +62,9 @@ import httpx
 # The deployed production Supabase project. A deny target everywhere except the
 # production stage, and never a fallback: no stage infers it from a default.
 PRODUCTION_PROJECT_REF = "nydtmiseclkwauiepqxn"
-STAGES = ("dev", "qa", "preprod", "production")
+# The only product stages there are. Vercel's provider terminology 'preview'
+# maps to logical dev; it is not an accepted stage value here.
+STAGES = ("dev", "production")
 KINDS = ("analysis", "evolve")
 
 # The reviewed Evolve pipeline, in the order the server admits it.
@@ -69,7 +74,8 @@ EVOLVE_ARTIFACT_KINDS = ("candidate", "patch", "receipt", "trace")
 ARTIFACT_BUCKET = "evolve-artifacts"
 
 RELEASE_FIELDS = ("schema_version", "stage", "commit", "supabase_origin",
-                  "supabase_project_ref", "auth_configured")
+                  "supabase_project_ref", "auth_configured", "execution_enabled")
+RELEASE_SCHEMA_VERSION = 2
 RELEASE_PATH = "/release.json"
 
 CREDENTIAL_FIELDS = frozenset({"publishable_key", "email", "password", "project_id",
@@ -526,7 +532,12 @@ def read_release(client: httpx.Client) -> tuple[dict, str]:
 
 def check_release(manifest: dict, *, stage: str, commit: str, supabase_origin: str,
                   project_ref: str | None) -> None:
-    """Refuse a deployment that does not already describe this exact target."""
+    """Refuse a deployment that does not already describe this exact target.
+
+    Everything here is decided from public configuration, before any Auth call,
+    session or submission exists: an old manifest version, an old stage name or
+    a stage whose reviewed policy has execution off never reaches a mutation.
+    """
     unexpected = sorted(set(manifest) - set(RELEASE_FIELDS))
     if unexpected:
         # A manifest is public. An extra field is a packaging defect that may be
@@ -538,10 +549,11 @@ def check_release(manifest: dict, *, stage: str, commit: str, supabase_origin: s
     if missing:
         raise CanaryError("release_manifest",
                           "the deployed manifest is missing: " + ", ".join(missing))
-    if manifest["schema_version"] != 1:
+    if manifest["schema_version"] != RELEASE_SCHEMA_VERSION:
         version = short(manifest["schema_version"], 16)
         raise CanaryError("release_manifest",
-                          f"unsupported manifest schema_version {version}")
+                          f"unsupported manifest schema_version {version}; this canary reads "
+                          f"only version {RELEASE_SCHEMA_VERSION}")
     if manifest["stage"] != stage:
         raise CanaryError("release_manifest",
                           f"the deployed manifest names stage {short(manifest['stage'], 24)}, "
@@ -562,6 +574,11 @@ def check_release(manifest: dict, *, stage: str, commit: str, supabase_origin: s
         raise CanaryError("release_manifest",
                           "the deployed manifest reports hosted auth is not configured, so no "
                           "signed-in flow exists to canary")
+    if manifest["execution_enabled"] is not True:
+        raise CanaryError("execution_disabled",
+                          f"the deployed {stage} release declares execution is disabled, so "
+                          "there is no submission path to canary; enabling it is a reviewed "
+                          "policy change, not something this canary may work around")
 
 
 # ---------------------------------------------------------------------------
@@ -1222,8 +1239,6 @@ def run(args, site_origin: str, api_origin: str, project_ref: str | None,
     halfway through still tells the operator which work item it created and
     whether that work item was cancelled.
     """
-    from playwright.sync_api import sync_playwright
-
     deadline = Deadline(float(args.timeout_seconds))
     result.update({"site_origin": site_origin, "supabase_origin": api_origin,
                    "supabase_project_ref": project_ref, "commit": args.commit,
@@ -1249,6 +1264,10 @@ def run(args, site_origin: str, api_origin: str, project_ref: str | None,
         result["project_kind"] = project.get("kind")
 
         requests = BrowserRequests()
+        # The browser driver is loaded only once the deployment has been admitted,
+        # so a disabled or miswired stage is refused before any of it starts.
+        from playwright.sync_api import sync_playwright
+
         playwright = resources.enter_context(sync_playwright())
         work_item_id = None
         try:

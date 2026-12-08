@@ -2,7 +2,7 @@
 
 ## Current capability and release map
 
-**Source verification: 2026-11-12.** The source now includes Reviewed Evolve; no production rollout or cloud provisioning was performed for this change. The application does not publish code to GitHub. Production collaboration/analysis evidence and earlier review candidates retain their dated records below. A local passing run is not an enterprise availability or isolation guarantee.
+**Current boundary:** Reviewed Evolve exists in source and configured self-hosting, while hosted execution is deliberately off. The Dev → Production path deploys the frontend and its collaboration configuration, not an always-on worker or customer-generated code. Dated verification below keeps source, local integration, preview and production evidence separate; none establishes an enterprise availability or isolation guarantee.
 
 | Surface | Implemented boundary | Not implied |
 | --- | --- | --- |
@@ -12,11 +12,70 @@
 | Local FastAPI/SQLite engine | Separate identity, deterministic starters and bounded read-only source analysis | A bridge that forwards hosted sessions into local tools |
 | Local coding CLI | Model-driven scoped repair, interruption checkpoints and private candidate export; model-free re-verification of an explicitly supplied candidate | Resume/replay, automatic approval, GitHub publication, remote attestation or multi-tenant production isolation |
 | Reviewed Evolve | Source implementation with durable project work, Pydantic AI roles, independent reviews, protected checks, private artifacts, exact-candidate human decisions and scoped lessons; exercised locally below | Operated cloud hosting, private GitHub App publication, automatic deployment or general model-quality qualification |
-| Staged release | Explicit stage/backend/source binding, guest-only unconfigured previews, real worker canaries and a gated frontend promotion workflow | Provisioned QA/pre-prod backends, an active cloud release pipeline or operated worker hosting |
+| Dev → Production delivery | Isolated Dev integration and guest PR previews; protected-main Git deployment using a reviewed public production profile and read-only post-deploy verification | A permanently hosted Dev database, unlimited free capacity, or enabled production execution |
 
 The goal is verifiable maintenance changes for small teams first, then the broader Start New/Evolve factory. Community software is $0; hosted preview capacity and proposed Team pricing remain governed by [PRICING.md](PRICING.md). Consented real-repository outcomes, repeat use, review effort and willingness to pay—not additional website polish—are the next qualification evidence.
 
-## Staged delivery — source and GitHub controls, 2026-12-07
+## Free Dev → Production delivery — 2026-12-07
+
+The operator requested exactly two logical stages and selected keeping
+production execution off. The previous QA/pre-production chain, extra managed
+project references and CLI-token promotion are retired rather than retained as
+aliases. No new paid service, domain, managed database or worker is required
+for this frontend delivery path.
+
+Dev uses isolated local/CI Supabase and real integration tests. Vercel PR
+previews are its guest planning surface by default, not a shared hosted Dev
+database. Production reuses the existing Vercel Git integration and Supabase
+project. A protected-main production Git build must match the repository,
+branch and commit before it can load the reviewed public profile. Dev never
+loads that profile or borrows production data.
+
+The public release manifest is now v2 and includes `execution_enabled`, a
+declared policy rather than a worker-health signal. Production's profile sets
+it to false; runtime panels do not mount or request run history, while sign-in,
+projects, memberships, private conversations and local-engine use remain
+available. No production schema change or worker/model startup was performed.
+
+Exercised local evidence:
+
+- **1,112 Python tests passed; 87.79% branch-inclusive coverage**, with real
+  Docker cases enabled against the approved pinned image/context and the
+  unchanged 84% floor. Ruff, Bandit and actionlint passed.
+- Nine storyboard contracts, 46 public-configuration boundaries, seven shipped
+  execution states, 16 profile refusals, five deployment targets and 15
+  production Git-admission refusals passed. Both Dev build targets passed.
+- The production Git entrypoint built the production-bound bundle with
+  execution off and credential-free v2 metadata under synthetic Git test
+  metadata. This rehearsal is not a claim of a deployed source commit.
+- Real desktop/tablet/mobile guest and self-hosted browser flows passed,
+  including no implicit hosted Supabase traffic and preserved local ZIP
+  analysis/cancellation behavior.
+- Six schema/migration files and five SQL authorization suites passed on the
+  isolated Dev stack. Real email/PKCE, projects, role denial, private
+  conversations, revocation and desktop/mobile collaboration passed with
+  execution explicitly off and **zero runtime-table/submission requests**.
+- An enabled Dev canary submitted from the real browser, closed it, completed
+  analysis through an independently started worker, reopened the UI and
+  verified the persisted download. Its loopback backend and synthetic
+  development commit were not production resources.
+- The production execution credential helper refused the off policy before
+  reading a canary secret or creating a credential file. Verifier regressions
+  also caught and corrected two false-positive paths: retrying a malformed
+  manifest that already names the expected commit, and accepting a provider
+  that the current sign-in UI does not support.
+
+Protected merge is frontend release approval. `release.yml` performs bounded
+read-only verification after the existing Git integration deploys `main`;
+it does not provision compute, change provider plans or claim execution
+readiness. Production's separate manual execution canary still needs explicit
+enablement, an approved host and its own approval/credentials. Current
+deployment evidence is attached to the exact GitHub revision and review.
+
+## Earlier four-stage delivery (retired) — 2026-12-07
+
+This is a historical record. Its managed-stage activation requirements and
+deployment-disable rule are superseded by the two-stage path above.
 
 The source candidate adds explicit `dev`, `preview`, `qa`, `preprod` and
 `production` build identities, removes implicit production Supabase clients

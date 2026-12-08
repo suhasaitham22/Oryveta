@@ -217,7 +217,10 @@ def _check_navigation(page, origin, prefix=""):
 
 def _check_hosted(page, base_url):
     release = page.request.get(f"{base_url}/release.json")
-    assert release.status == 200 and release.json()["auth_configured"] is False
+    assert release.status == 200
+    manifest = release.json()
+    assert manifest["stage"] == "dev" and manifest["schema_version"] == 2
+    assert manifest["auth_configured"] is False and manifest["execution_enabled"] is False
     page.goto(f"{base_url}/sign-in", wait_until="networkidle")
     for path in ("/api", "/api/health", "/auth", "/auth/local-demo",
                  "/static/missing", "/assets/missing", "/studio/", "/health",
@@ -270,7 +273,10 @@ def _check_hosted(page, base_url):
 
 def _check_local(page, api_url):
     release = page.request.get(f"{api_url}/studio/release.json")
-    assert release.status == 200 and release.json()["auth_configured"] is False
+    assert release.status == 200
+    manifest = release.json()
+    assert manifest["stage"] == "dev" and manifest["schema_version"] == 2
+    assert manifest["auth_configured"] is False and manifest["execution_enabled"] is False
     deep_response = page.goto(f"{api_url}/studio/about", wait_until="domcontentloaded", timeout=30000)
     assert deep_response is not None and deep_response.status == 200
     page.goto(f"{api_url}/studio", wait_until="domcontentloaded", timeout=30000)
