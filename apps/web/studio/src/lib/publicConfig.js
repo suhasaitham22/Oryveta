@@ -3,18 +3,23 @@
 
    The same rules run in two places, so a bundle can only talk to what its build
    accepted. `resolvePublicConfig` is the Vite build gate; `describeSupabaseTarget`
-   is what the browser reads out of the bundle it was given. */
+   and `describeExecution` are what the browser reads out of the bundle it was
+   given. */
 
-export const STAGES = ["dev", "preview", "qa", "preprod", "production"];
-/* Stages that must ship a complete hosted configuration and a real source commit. */
-export const RELEASE_STAGES = ["qa", "preprod", "production"];
-/* The deployed Oryveta project. A deny target for every other stage, and never a
+/* The only two product stages. Vercel's own `preview` and `development` targets are
+   deployment terminology, not stages: both are the dev stage. */
+export const STAGES = ["dev", "production"];
+/* The deployed Oryveta project. A deny target for the dev stage, and never a
    fallback: an explicit production build is the only thing allowed to select it. */
 export const PRODUCTION_PROJECT_REF = "nydtmiseclkwauiepqxn";
 export const AUTH_UNAVAILABLE_REASON =
   "Hosted sign-in is not configured in this build.";
+/* One browser-facing sentence for every way execution can be off, so the interface
+   never has to explain a build decision it cannot see. */
+export const EXECUTION_UNAVAILABLE_REASON =
+  "Cloud code execution is turned off in this build.";
 export const RELEASE_MANIFEST_FILE = "release.json";
-export const RELEASE_MANIFEST_SCHEMA_VERSION = 1;
+export const RELEASE_MANIFEST_SCHEMA_VERSION = 2;
 
 /* Rejection is part of the contract, so it has a type callers can assert on. */
 export class PublicConfigError extends Error {}
@@ -132,6 +137,47 @@ export function describeSupabaseTarget(env) {
   };
 }
 
+/* Execution availability is declared like the stage, and it states policy rather
+   than evidence that a worker exists. One decision serves both sides: the build gate
+   rejects a flag it cannot read, while the browser treats anything it cannot read as
+   unavailable instead of guessing. */
+function decideExecution(stage, configured, raw) {
+  if (raw && raw !== "true" && raw !== "false")
+    return {
+      reject: "VITE_ORYVETA_EXECUTION_ENABLED must be exactly true or false.",
+    };
+  if (raw === "true" && !configured)
+    return {
+      reject:
+        "VITE_ORYVETA_EXECUTION_ENABLED=true needs a Supabase backend to submit work to.",
+    };
+  if (!raw && stage !== "dev")
+    return {
+      reject: `A ${stage} build must declare VITE_ORYVETA_EXECUTION_ENABLED; execution is never implied.`,
+    };
+  /* A configured dev build keeps its real integration suites running by default; an
+     explicit false still turns execution off. */
+  return { enabled: configured && raw !== "false" };
+}
+
+/* Whether this bundle may submit durable runtime work, read from the bundle's own
+   public variables. Disabled is a supported state: the panels that would queue work
+   or poll for it are never mounted, while sign-in, projects, collaboration and the
+   separate local engine are untouched. */
+export function describeExecution(env) {
+  const stage = text(env?.VITE_ORYVETA_STAGE) || "dev";
+  const decision = STAGES.includes(stage)
+    ? decideExecution(
+        stage,
+        describeSupabaseTarget(env).state === "configured",
+        text(env?.VITE_ORYVETA_EXECUTION_ENABLED),
+      )
+    : {};
+  return decision.enabled
+    ? { enabled: true }
+    : { enabled: false, reason: EXECUTION_UNAVAILABLE_REASON };
+}
+
 /* Stages are declared, never inferred from NODE_ENV or Vite's build mode. A Vercel
    production target must say so, and no other target may claim production. */
 function resolveStage(env, source) {
@@ -147,24 +193,28 @@ function resolveStage(env, source) {
       );
     return "production";
   }
+  if (target !== "preview" && target !== "development")
+    reject(
+      "VERCEL_ENV must be production, preview or development on a Vercel build.",
+    );
   if (declared === "production")
     reject(
-      `VITE_ORYVETA_STAGE=production does not match the Vercel ${target || "unknown"} deployment target.`,
+      `VITE_ORYVETA_STAGE=production does not match the Vercel ${target} deployment target.`,
     );
-  if (target === "preview") return declared || "preview";
-  if (target === "development") return declared || "dev";
-  reject(
-    "VERCEL_ENV must be production, preview or development on a Vercel build.",
-  );
+  return "dev";
 }
 
 function resolveCommit(stage, source) {
-  const raw =
-    text(source?.ORYVETA_RELEASE_SHA) || text(source?.VERCEL_GIT_COMMIT_SHA);
+  const declared = text(source?.ORYVETA_RELEASE_SHA);
+  const git = text(source?.VERCEL_GIT_COMMIT_SHA);
+  if (text(source?.VERCEL) === "1" && declared && git &&
+      declared.toLowerCase() !== git.toLowerCase())
+    reject("ORYVETA_RELEASE_SHA must match the Vercel Git commit.");
+  const raw = declared || git;
   if (!raw) {
-    if (RELEASE_STAGES.includes(stage))
+    if (stage === "production")
       reject(
-        `A ${stage} build requires ORYVETA_RELEASE_SHA (or VERCEL_GIT_COMMIT_SHA) to identify its source commit.`,
+        "A production build requires ORYVETA_RELEASE_SHA (or VERCEL_GIT_COMMIT_SHA) to identify its source commit.",
       );
     return "local";
   }
@@ -180,21 +230,26 @@ function resolveCommit(stage, source) {
    VERCEL_GIT_COMMIT_SHA), which are never published to the browser.
 
    Throws PublicConfigError before a bundle exists. Returns the resolved stage, the
-   target the browser will be allowed to reach, and the release manifest to publish
-   beside the bundle. */
+   target the browser will be allowed to reach, whether the bundle may submit durable
+   runtime work, and the release manifest to publish beside the bundle. */
 export function resolvePublicConfig(env, source) {
   const stage = resolveStage(env, source);
   const commit = resolveCommit(stage, source);
+  /* A Vercel preview or production deployment is reachable from the internet, so a
+     loopback backend there names a database nobody can serve. A local or CI dev
+     build, including `vercel dev`, may still use one. */
+  const deployed =
+    text(source?.VERCEL) === "1" && text(source?.VERCEL_ENV) !== "development";
   const target = describeSupabaseTarget(env);
   if (target.state === "invalid") reject(target.reason);
-  if (target.state === "unconfigured" && RELEASE_STAGES.includes(stage))
+  if (target.state === "unconfigured" && stage === "production")
     reject(
-      `A ${stage} build requires VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY for its own isolated Supabase project.`,
+      "A production build requires VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY for its reviewed Supabase project.",
     );
   if (target.state === "configured") {
-    if (target.loopback && stage !== "dev")
+    if (target.loopback && (stage !== "dev" || deployed))
       reject(
-        `A loopback Supabase origin is only allowed for the dev stage, not ${stage}.`,
+        "A loopback Supabase origin is only reachable from a local or CI dev build, never from a deployed one.",
       );
     if (stage === "production") {
       if (target.projectRef !== PRODUCTION_PROJECT_REF)
@@ -203,17 +258,25 @@ export function resolvePublicConfig(env, source) {
         );
     } else if (target.projectRef === PRODUCTION_PROJECT_REF) {
       reject(
-        `The production Supabase project must not be wired into a ${stage} build.`,
+        "The production Supabase project must not be wired into a dev build.",
       );
     }
   }
   const configured = target.state === "configured";
+  const execution = decideExecution(
+    stage,
+    configured,
+    text(env?.VITE_ORYVETA_EXECUTION_ENABLED),
+  );
+  if (execution.reject) reject(execution.reject);
   return {
     stage,
     commit,
     target,
+    execution: execution.enabled,
     /* Published at the distribution root. Public identity of the build only: stage,
-       source commit and which backend it is allowed to reach. No credentials. */
+       source commit, the backend it is allowed to reach and whether it may submit
+       runtime work. No credentials, and not a claim that a worker is healthy. */
     release: {
       schema_version: RELEASE_MANIFEST_SCHEMA_VERSION,
       stage,
@@ -221,6 +284,7 @@ export function resolvePublicConfig(env, source) {
       supabase_origin: configured ? target.origin : null,
       supabase_project_ref: configured ? target.projectRef : null,
       auth_configured: configured,
+      execution_enabled: execution.enabled,
     },
   };
 }

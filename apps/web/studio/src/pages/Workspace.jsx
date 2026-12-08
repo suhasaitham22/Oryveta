@@ -25,6 +25,7 @@ import {
   createWorkspace,
   updateWorkspace,
 } from "@/lib/identity";
+import { describeExecution } from "@/lib/publicConfig.js";
 import { useWorkspaceState } from "@/lib/WorkspaceState.jsx";
 import Journey, { emptyDraft } from "./Journey.jsx";
 import PrivateChats from "./PrivateChats.jsx";
@@ -42,6 +43,15 @@ const secondaryNavigation = [
   ["chats", MessageSquareText, "Private chats"],
   ["activity", Activity, "Activity"],
 ];
+/* Static member reads, so the bundler substitutes the values its build gate
+   accepted. The hosted activity copy describes what this build can actually
+   record; the self-hosted local engine keeps its own timeline either way. */
+const cloudExecution = describeExecution({
+  VITE_SUPABASE_URL: import.meta.env.VITE_SUPABASE_URL,
+  VITE_SUPABASE_PUBLISHABLE_KEY: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+  VITE_ORYVETA_STAGE: import.meta.env.VITE_ORYVETA_STAGE,
+  VITE_ORYVETA_EXECUTION_ENABLED: import.meta.env.VITE_ORYVETA_EXECUTION_ENABLED,
+});
 
 export default function Workspace({
   user,
@@ -606,7 +616,9 @@ export default function Workspace({
                 <p>
                   {selfHosted
                     ? "Select a project in Local run to inspect its saved analysis events."
-                    : "Open a project's analysis panel to see attempts and events when a repository worker is configured."}
+                    : cloudExecution.enabled
+                      ? "Open a project's analysis panel to see attempts and events when a repository worker is configured."
+                      : `${cloudExecution.reason} Open a project for its brief, access and conversations.`}
                 </p>
               </div>
               <div className="surface-panel">
@@ -614,12 +626,14 @@ export default function Workspace({
                 <h2>
                   {selfHosted
                     ? "Each analysis keeps its own timeline."
-                    : "Cloud analysis needs a running worker."}
+                    : cloudExecution.enabled
+                      ? "Cloud analysis needs a running worker."
+                      : "Hosted analysis and Evolve are turned off."}
                 </h2>
                 <p>
-                  The worker records queued, running, completed, failed and
-                  canceled analysis attempts. Writing or exporting a brief does
-                  not start an agent or execute code.
+                  {selfHosted || cloudExecution.enabled
+                    ? "The worker records queued, running, completed, failed and canceled analysis attempts. Writing or exporting a brief does not start an agent or execute code."
+                    : "Projects, membership and private conversations are unaffected, and the self-hosted local engine is a separate path. Writing or exporting a brief does not start an agent or execute code."}
                 </p>
                 <Button variant="outline" onClick={() => navigate(selfHosted ? "evolve" : "projects")}>
                   {selfHosted ? "Open Evolve" : "Open projects"} <ArrowRight size={15} />

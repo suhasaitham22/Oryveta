@@ -12,7 +12,7 @@ Oryveta is an open-source workspace for small teams maintaining existing code. D
 
 **Deployment:** [Vercel production](https://oryveta.vercel.app) serves the React Studio built from merged `main`. GitHub sign-in, saved projects and private-conversation sharing have production verification. The durable analysis schema is deployed to Supabase; browser submission, result download, cancellation and revocation were verified with a temporary local worker. No always-on cloud worker is configured. Starter generation still uses the separate self-hosted FastAPI engine, which serves `/studio/` and retains a legacy `/` interface. The local repair CLI is operator-run and is **not** reachable from the hosted site.
 
-**Three states, kept distinct.** *Production* is the deployment at https://oryveta.vercel.app. *`main`* is merged source and can be ahead of deployment. *This working tree* adds Reviewed Evolve: durable project work, Pydantic AI roles, stage reviews, protected verification, process audit, human approval and scoped lessons. It is not a production rollout. Current exercised evidence is in [STATUS.md](docs/STATUS.md).
+**Source and deployment stay distinct.** The two delivery stages are **Dev** and **Production**; merged `main`, a working tree and the currently served production build can still have different revisions. Source includes Reviewed Evolve for configured self-hosting and isolated integration checks. The reviewed production profile deliberately keeps hosted execution off while retaining sign-in, projects and collaboration. Current exercised evidence is in [STATUS.md](docs/STATUS.md).
 
 > **Documentation:** [Complete product and technical decisions](docs/INDEX.md) · [Architecture](docs/ARCHITECTURE.md) · [UI design](docs/DESIGN-SYSTEM.md) · [Pricing and launch plan](docs/PRICING.md) · [Roadmap](docs/ROADMAP.md) · [Demo standard](docs/DEMO-STUDIO.md) · [Verified status](docs/STATUS.md) · [Quality gates](docs/QUALITY.md)
 
@@ -81,11 +81,13 @@ npm --prefix apps/web/studio run build:local # self-hosted dist-local/
 
 Open `http://127.0.0.1:8000/studio/`, choose **Start New** or **Evolve**, open **Local run**, then choose **Sign in to local demo**. The browser and API must share the same origin/base URL; local demo sign-in is loopback-only and not permitted on public Vercel. `npm --prefix apps/web/studio run check` validates story/evidence contracts. Use `docker compose up --build` only with configured GitHub OAuth for non-demo sign-in. See [CI and quality gates](docs/QUALITY.md).
 
-Local and Git-preview builds no longer borrow the production Supabase project.
-Without an explicit backend pair, hosted sign-in is unavailable while guest
-briefs, storyboards and the separate local engine remain usable. QA, pre-prod
-and production require isolated configuration and a source commit identity.
-See [stage setup, credentials and gated promotion](docs/OPERATIONS.md#staged-frontend-release).
+There are only **Dev** and **Production** stages. Dev uses isolated local/CI
+Supabase for real integration checks and guest-only Vercel PR previews by
+default; it never borrows production data. Protected merges deploy the existing
+production site through Vercel's Git integration with a reviewed public profile.
+No extra Supabase project or Vercel CLI token is required. Hosted execution
+stays off as selected; local-engine use is unchanged.
+See [the free two-stage delivery and verification contract](docs/OPERATIONS.md#staged-frontend-release).
 
 ### Run local Ollama inference
 

@@ -9,6 +9,9 @@ permissions:
 concurrency:
   group: react-studio-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+env:
+  VITE_ORYVETA_STAGE: dev
+  ORYVETA_RELEASE_SHA: ${{ github.sha }}
 jobs:
   react-build:
     name: React/shadcn production build + accessible flows
@@ -99,6 +102,10 @@ jobs:
       - name: Exercise SQL authorization and real email login in Chromium
         run: |
           python scripts/auth_ui_smoke.py --connections "$RUNNER_TEMP/auth-connections.json" --evidence "$RUNNER_TEMP/auth-evidence"
+      - name: Verify collaboration with hosted execution deliberately off
+        env:
+          VITE_ORYVETA_EXECUTION_ENABLED: 'false'
+        run: python scripts/auth_ui_smoke.py --connections "$RUNNER_TEMP/auth-connections.json" --skip-sql --evidence "$RUNNER_TEMP/auth-evidence/execution-off"
       - name: Exercise collaboration response-order races
         run: python scripts/collaboration_race_smoke.py --connections "$RUNNER_TEMP/auth-connections.json" --skip-sql --evidence "$RUNNER_TEMP/auth-evidence"
       - name: Exercise concurrent runtime transitions

@@ -1,19 +1,26 @@
-name: Staged release
+name: Production verification
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
+    inputs:
+      check:
+        description: Frontend verification, or an explicitly enabled execution canary
+        type: choice
+        required: true
+        default: frontend
+        options: [frontend, execution]
 permissions:
   contents: read
-  checks: read
 concurrency:
-  group: oryveta-staged-release
-  cancel-in-progress: false
+  group: production-verification-${{ github.event.inputs.check || 'frontend' }}
+  cancel-in-progress: ${{ github.event.inputs.check != 'execution' }}
 jobs:
-  admission:
-    name: Admit exact tested main revision
+  frontend:
+    name: Production frontend
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      commit: ${{ steps.revision.outputs.commit }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -21,35 +28,73 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
-      - run: python -m pip install 'httpx==0.28.1'
-      - name: Refuse unreviewed branches or incomplete CI
-        id: revision
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Install read-only verification dependency
+        run: python -m pip install 'httpx==0.28.1'
+      - name: Wait for and verify the Git-promoted frontend
+        run: >-
+          python scripts/release_frontend.py verify
+          --profile apps/web/studio/production.json
+          --commit "$GITHUB_SHA"
+          --wait-seconds 600
+  execution:
+    name: Explicit production execution canary
+    if: github.event_name == 'workflow_dispatch' && inputs.check == 'execution' && github.ref == 'refs/heads/main'
+    needs: frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: Production
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Refuse execution while the reviewed policy is off
+        id: policy
         run: |
-          python scripts/release_frontend.py verify-ci --commit "$GITHUB_SHA"
-          echo "commit=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
-  qa:
-    name: QA deployment and real analysis
-    needs: admission
-    uses: ./.github/workflows/deploy-stage.yml
-    with:
-      stage: qa
-      commit: ${{ needs.admission.outputs.commit }}
-    secrets: inherit
-  preprod:
-    name: Pre-production deployment and reviewed repair
-    needs: [admission, qa]
-    uses: ./.github/workflows/deploy-stage.yml
-    with:
-      stage: preprod
-      commit: ${{ needs.admission.outputs.commit }}
-    secrets: inherit
-  production:
-    name: Approved production canary and promotion
-    needs: [admission, preprod]
-    uses: ./.github/workflows/deploy-stage.yml
-    with:
-      stage: production
-      commit: ${{ needs.admission.outputs.commit }}
-    secrets: inherit
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          profile = json.loads(Path("apps/web/studio/production.json").read_text())
+          if profile["execution_enabled"] is not True:
+              raise SystemExit("Production execution is deliberately off; no worker or canary will be started.")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              print("site=" + profile["site_origin"], file=output)
+              print("api=" + profile["supabase_origin"], file=output)
+          PY
+      - name: Install execution verification dependencies
+        run: |
+          python -m pip install -e . 'playwright==1.64.1'
+          python -m playwright install --with-deps chromium
+      - name: Prepare only the approved canary identity
+        env:
+          CANARY_CREDENTIALS_JSON: ${{ secrets.CANARY_CREDENTIALS_JSON }}
+        run: >-
+          python scripts/release_frontend.py execution-credentials
+          --profile apps/web/studio/production.json
+          --output "$RUNNER_TEMP/canary-credentials.json"
+      - name: Verify separately operated production execution
+        id: canary
+        env:
+          SITE_ORIGIN: ${{ steps.policy.outputs.site }}
+          SUPABASE_ORIGIN: ${{ steps.policy.outputs.api }}
+          ORYVETA_VERCEL_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+        run: >-
+          python scripts/stage_smoke.py
+          --stage production --site-origin "$SITE_ORIGIN"
+          --supabase-origin "$SUPABASE_ORIGIN" --commit "$GITHUB_SHA"
+          --kind evolve --credentials "$RUNNER_TEMP/canary-credentials.json"
+          --output "$RUNNER_TEMP/stage-result.json" --timeout-seconds 1200
+      - name: Retain sanitized execution evidence only
+        if: always() && steps.canary.outcome != 'skipped'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: production-execution-${{ github.sha }}
+          path: ${{ runner.temp }}/stage-result.json
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Remove this run's temporary credentials
+        if: always()
+        run: rm -f "$RUNNER_TEMP/canary-credentials.json"

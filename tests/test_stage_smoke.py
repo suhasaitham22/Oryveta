@@ -34,8 +34,10 @@ def _load_canary():
 canary = _load_canary()
 
 PRODUCTION_ORIGIN = "https://nydtmiseclkwauiepqxn.supabase.co"
-QA_ORIGIN = "https://qaqaqaqaqaqaqaqaqaqa.supabase.co"
-SITE = "https://oryveta-qa.example.com"
+PRODUCTION_SITE = "https://oryveta.vercel.app"
+OTHER_ORIGIN = "https://otherproject00000000.supabase.co"
+DEV_ORIGIN = "http://127.0.0.1:54321"
+DEV_SITE = "http://127.0.0.1:4173"
 COMMIT = "a" * 40
 CONFIGURATION = "c" * 64
 IMPLEMENTATION = "e" * 64
@@ -72,9 +74,9 @@ def write_credentials(tmp_path, mode=0o600, **overrides):
 
 
 def release_manifest(**overrides):
-    manifest = {"schema_version": 1, "stage": "qa", "commit": COMMIT,
-                "supabase_origin": QA_ORIGIN,
-                "supabase_project_ref": "qaqaqaqaqaqaqaqaqaqa", "auth_configured": True}
+    manifest = {"schema_version": 2, "stage": "dev", "commit": COMMIT,
+                "supabase_origin": DEV_ORIGIN, "supabase_project_ref": None,
+                "auth_configured": True, "execution_enabled": True}
     manifest.update(overrides)
     return manifest
 
@@ -132,7 +134,7 @@ def api(handler, *, authenticated=True):
     headers = {"apikey": PUBLISHABLE}
     if authenticated:
         headers["Authorization"] = "Bearer canary-access-token"
-    return httpx.Client(base_url=QA_ORIGIN, transport=httpx.MockTransport(handler),
+    return httpx.Client(base_url=DEV_ORIGIN, transport=httpx.MockTransport(handler),
                         follow_redirects=False, headers=headers)
 
 
@@ -141,30 +143,36 @@ def json_response(payload, status=200):
 
 
 # ---------------------------------------------------------------------------
-# Stage targeting: nonproduction must never reach production, and the reverse
+# Stage targeting: dev must never reach production, and the reverse
 # ---------------------------------------------------------------------------
 
-@pytest.mark.parametrize("stage", ["dev", "qa", "preprod"])
-def test_nonproduction_stages_refuse_the_production_project(stage):
+def test_the_dev_stage_refuses_the_production_project():
     with pytest.raises(canary.CanaryError) as refusal:
-        canary.check_stage_target(stage, SITE, PRODUCTION_ORIGIN)
+        canary.check_stage_target("dev", DEV_SITE, PRODUCTION_ORIGIN)
+    assert refusal.value.code == "stage_target"
+
+
+@pytest.mark.parametrize("stage", ["qa", "preprod", "preview", "staging", "Production"])
+def test_a_retired_or_unknown_stage_name_is_refused(stage):
+    """dev and production are the only stages; no provider term is an alias."""
+    with pytest.raises(canary.CanaryError) as refusal:
+        canary.check_stage_target(stage, PRODUCTION_SITE, PRODUCTION_ORIGIN)
     assert refusal.value.code == "stage_target"
 
 
 def test_production_stage_requires_the_production_project():
     with pytest.raises(canary.CanaryError) as refusal:
-        canary.check_stage_target("production", SITE, QA_ORIGIN)
+        canary.check_stage_target("production", PRODUCTION_SITE, OTHER_ORIGIN)
     assert refusal.value.code == "stage_target"
     site, api_origin, ref = canary.check_stage_target(
-        "production", "https://oryveta.vercel.app", PRODUCTION_ORIGIN)
-    assert (site, api_origin, ref) == ("https://oryveta.vercel.app", PRODUCTION_ORIGIN,
+        "production", PRODUCTION_SITE, PRODUCTION_ORIGIN)
+    assert (site, api_origin, ref) == (PRODUCTION_SITE, PRODUCTION_ORIGIN,
                                        canary.PRODUCTION_PROJECT_REF)
 
 
-@pytest.mark.parametrize("stage", ["qa", "preprod", "production"])
-def test_hosted_stages_refuse_loopback_services(stage):
+def test_the_production_stage_refuses_loopback_services():
     with pytest.raises(canary.CanaryError) as refusal:
-        canary.check_stage_target(stage, "http://127.0.0.1:4173", "http://127.0.0.1:54321")
+        canary.check_stage_target("production", DEV_SITE, DEV_ORIGIN)
     assert refusal.value.code == "stage_target"
 
 
@@ -176,17 +184,18 @@ def test_dev_accepts_loopback_and_reports_no_project_reference():
 
 def test_deployed_origins_must_use_https():
     with pytest.raises(canary.CanaryError) as refusal:
-        canary.check_stage_target("qa", "http://oryveta-qa.example.com", QA_ORIGIN)
+        canary.check_stage_target("production", "http://oryveta.vercel.app",
+                                  PRODUCTION_ORIGIN)
     assert refusal.value.code == "stage_target"
 
 
 @pytest.mark.parametrize("url", [
-    "https://canary:secret@oryveta-qa.example.com",
-    "https://oryveta-qa.example.com/workspace/projects",
-    "https://oryveta-qa.example.com/?token=abc",
-    "https://oryveta-qa.example.com/#fragment",
-    "ftp://oryveta-qa.example.com",
-    "oryveta-qa.example.com",
+    "https://canary:secret@oryveta-dev.example.com",
+    "https://oryveta-dev.example.com/workspace/projects",
+    "https://oryveta-dev.example.com/?token=abc",
+    "https://oryveta-dev.example.com/#fragment",
+    "ftp://oryveta-dev.example.com",
+    "oryveta-dev.example.com",
 ])
 def test_an_origin_may_not_carry_anything_but_scheme_host_and_port(url):
     with pytest.raises(canary.CanaryError) as refusal:
@@ -196,13 +205,14 @@ def test_an_origin_may_not_carry_anything_but_scheme_host_and_port(url):
 
 def test_a_hosted_supabase_origin_must_be_a_project_origin():
     with pytest.raises(canary.CanaryError) as refusal:
-        canary.check_stage_target("qa", SITE, "https://supabase-proxy.example.com")
+        canary.check_stage_target("production", PRODUCTION_SITE,
+                                  "https://supabase-proxy.example.com")
     assert refusal.value.code == "stage_target"
 
 
 def test_the_site_and_supabase_origins_must_be_distinct():
     with pytest.raises(canary.CanaryError):
-        canary.check_stage_target("qa", QA_ORIGIN, QA_ORIGIN)
+        canary.check_stage_target("production", PRODUCTION_ORIGIN, PRODUCTION_ORIGIN)
 
 
 # ---------------------------------------------------------------------------
@@ -329,30 +339,33 @@ def test_an_unusable_goal_is_refused_before_anything_is_submitted(goal):
 # ---------------------------------------------------------------------------
 
 
-
 @pytest.mark.parametrize("overrides,code", [
     ({"stage": "preview"}, "release_manifest"),
+    ({"stage": "qa"}, "release_manifest"),
     ({"stage": "production"}, "release_manifest"),
     ({"commit": "b" * 40}, "stale_identity"),
     ({"commit": "local"}, "stale_identity"),
     ({"supabase_origin": PRODUCTION_ORIGIN}, "release_manifest"),
     ({"supabase_project_ref": canary.PRODUCTION_PROJECT_REF}, "release_manifest"),
-    ({"supabase_project_ref": None}, "release_manifest"),
+    ({"supabase_project_ref": "qaqaqaqaqaqaqaqaqaqa"}, "release_manifest"),
     ({"auth_configured": False}, "release_manifest"),
-    ({"schema_version": 2}, "release_manifest"),
+    ({"schema_version": 1}, "release_manifest"),
+    ({"schema_version": 3}, "release_manifest"),
+    ({"execution_enabled": False}, "execution_disabled"),
+    ({"execution_enabled": None}, "execution_disabled"),
 ])
 def test_a_miswired_deployment_is_rejected_before_any_mutation(overrides, code):
     with pytest.raises(canary.CanaryError) as refusal:
-        canary.check_release(release_manifest(**overrides), stage="qa", commit=COMMIT,
-                             supabase_origin=QA_ORIGIN, project_ref="qaqaqaqaqaqaqaqaqaqa")
+        canary.check_release(release_manifest(**overrides), stage="dev", commit=COMMIT,
+                             supabase_origin=DEV_ORIGIN, project_ref=None)
     assert refusal.value.code == code
 
 
 def test_a_manifest_carrying_a_key_is_rejected_as_a_packaging_defect():
     manifest = release_manifest(publishable_key=PUBLISHABLE)
     with pytest.raises(canary.CanaryError) as refusal:
-        canary.check_release(manifest, stage="qa", commit=COMMIT, supabase_origin=QA_ORIGIN,
-                             project_ref="qaqaqaqaqaqaqaqaqaqa")
+        canary.check_release(manifest, stage="dev", commit=COMMIT,
+                             supabase_origin=DEV_ORIGIN, project_ref=None)
     assert refusal.value.code == "release_manifest"
 
 
@@ -360,8 +373,8 @@ def test_an_incomplete_manifest_is_refused():
     manifest = release_manifest()
     del manifest["supabase_origin"]
     with pytest.raises(canary.CanaryError) as refusal:
-        canary.check_release(manifest, stage="qa", commit=COMMIT, supabase_origin=QA_ORIGIN,
-                             project_ref="qaqaqaqaqaqaqaqaqaqa")
+        canary.check_release(manifest, stage="dev", commit=COMMIT,
+                             supabase_origin=DEV_ORIGIN, project_ref=None)
     assert refusal.value.code == "release_manifest"
 
 
@@ -371,7 +384,7 @@ def test_the_manifest_is_read_under_a_hard_size_bound():
     def handler(request):
         return httpx.Response(200, content=oversized)
 
-    with httpx.Client(base_url=SITE, transport=httpx.MockTransport(handler),
+    with httpx.Client(base_url=PRODUCTION_SITE, transport=httpx.MockTransport(handler),
                       follow_redirects=False) as client:
         with pytest.raises(canary.CanaryError) as refusal:
             canary.read_release(client)
@@ -382,7 +395,7 @@ def test_a_redirected_manifest_is_never_followed():
     def handler(request):
         return httpx.Response(302, headers={"location": "https://elsewhere.example.com/x.json"})
 
-    with httpx.Client(base_url=SITE, transport=httpx.MockTransport(handler),
+    with httpx.Client(base_url=PRODUCTION_SITE, transport=httpx.MockTransport(handler),
                       follow_redirects=False) as client:
         with pytest.raises(canary.CanaryError) as refusal:
             canary.read_release(client)
@@ -393,11 +406,56 @@ def test_a_manifest_that_is_not_json_is_refused():
     def handler(request):
         return httpx.Response(200, content=b"<!doctype html><title>login</title>")
 
-    with httpx.Client(base_url=SITE, transport=httpx.MockTransport(handler),
+    with httpx.Client(base_url=PRODUCTION_SITE, transport=httpx.MockTransport(handler),
                       follow_redirects=False) as client:
         with pytest.raises(canary.CanaryError) as refusal:
             canary.read_release(client)
     assert refusal.value.code == "release_manifest"
+
+
+def test_an_enabled_isolated_dev_release_is_still_admitted():
+    """The execution gate must not disable the real dev canary it protects."""
+    canary.check_release(release_manifest(), stage="dev", commit=COMMIT,
+                         supabase_origin=DEV_ORIGIN, project_ref=None)
+    with pytest.raises(canary.CanaryError) as refusal:
+        canary.check_release(release_manifest(execution_enabled=False), stage="dev",
+                             commit=COMMIT, supabase_origin=DEV_ORIGIN, project_ref=None)
+    assert refusal.value.code == "execution_disabled"
+
+
+def test_a_release_with_execution_off_is_refused_before_any_auth_or_submission(monkeypatch):
+    """The operator kept production execution off, so nothing may be submitted.
+
+    Any Supabase client at all would mean a session, a session injection or a
+    submission became reachable, so building one is made an outright failure.
+    """
+    requested = []
+
+    def transport(request):
+        requested.append(request.url.path)
+        return httpx.Response(200, json=release_manifest(
+            stage="production", supabase_origin=PRODUCTION_ORIGIN,
+            supabase_project_ref=canary.PRODUCTION_PROJECT_REF, execution_enabled=False))
+
+    real = httpx.Client
+    monkeypatch.setattr(canary.httpx, "Client", lambda **kwargs: real(
+        transport=httpx.MockTransport(transport), **kwargs))
+
+    def refuse(*args, **kwargs):
+        raise AssertionError("execution is off; no Supabase authority may be built")
+
+    monkeypatch.setattr(canary, "password_session", refuse)
+    monkeypatch.setattr(canary, "api_client", refuse)
+    args = canary.arguments(base_argv(**{
+        "--stage": "production", "--site-origin": PRODUCTION_SITE,
+        "--supabase-origin": PRODUCTION_ORIGIN, "--kind": "evolve"}))
+    result = {}
+    with pytest.raises(canary.CanaryError) as refusal:
+        canary.run(args, PRODUCTION_SITE, PRODUCTION_ORIGIN, canary.PRODUCTION_PROJECT_REF,
+                   credential_values(), canary.Secrets(), "", result)
+    assert refusal.value.code == "execution_disabled"
+    assert requested == [canary.RELEASE_PATH]
+    assert "work_item_id" not in result and "browser_submitted" not in result
 
 
 # ---------------------------------------------------------------------------
@@ -405,11 +463,11 @@ def test_a_manifest_that_is_not_json_is_refused():
 # ---------------------------------------------------------------------------
 
 def test_the_site_bypass_secret_is_never_sent_to_another_origin():
-    hook = canary.site_header_guard(SITE)
-    allowed = httpx.Request("GET", SITE + "/release.json",
+    hook = canary.site_header_guard(PRODUCTION_SITE)
+    allowed = httpx.Request("GET", PRODUCTION_SITE + "/release.json",
                             headers={canary.BYPASS_HEADER: "bypass-secret"})
     hook(allowed)
-    for url in (QA_ORIGIN + "/rest/v1/projects", "https://elsewhere.example.com/release.json"):
+    for url in (DEV_ORIGIN + "/rest/v1/projects", "https://elsewhere.example.com/release.json"):
         leaking = httpx.Request("GET", url, headers={canary.BYPASS_HEADER: "bypass-secret"})
         with pytest.raises(canary.CanaryError) as refusal:
             hook(leaking)
@@ -426,10 +484,10 @@ def test_the_site_client_never_sends_its_bypass_secret_across_a_redirect(monkeyp
     real = httpx.Client
     monkeypatch.setattr(canary.httpx, "Client", lambda **kwargs: real(
         transport=httpx.MockTransport(transport), **kwargs))
-    with canary.site_client(SITE, "bypass-secret") as client:
+    with canary.site_client(PRODUCTION_SITE, "bypass-secret") as client:
         with pytest.raises(canary.CanaryError):
             canary.read_release(client)
-    assert visited == [SITE + "/release.json"]
+    assert visited == [PRODUCTION_SITE + "/release.json"]
 
 
 
@@ -448,12 +506,12 @@ def test_browser_requests_are_scoped_to_the_site_origin_only():
         def continue_(self, **kwargs):
             self.sent = kwargs.get("headers", {})
 
-    handler = canary.bypass_route(SITE, "bypass-secret")
+    handler = canary.bypass_route(PRODUCTION_SITE, "bypass-secret")
     site_route = Route()
-    handler(site_route, Request(SITE + "/assets/index.js"))
+    handler(site_route, Request(PRODUCTION_SITE + "/assets/index.js"))
     assert site_route.sent[canary.BYPASS_HEADER] == "bypass-secret"
 
-    for url in (QA_ORIGIN + "/rest/v1/rpc/submit_evolve_work",
+    for url in (DEV_ORIGIN + "/rest/v1/rpc/submit_evolve_work",
                 "https://elsewhere.example.com/beacon"):
         other = Route()
         handler(other, Request(url))
@@ -462,20 +520,20 @@ def test_browser_requests_are_scoped_to_the_site_origin_only():
 
 def test_a_page_that_calls_another_supabase_project_is_a_failure():
     observed = canary.BrowserRequests()
-    observed.record(SITE + "/workspace/projects")
+    observed.record(DEV_SITE + "/workspace/projects")
     observed.record(PRODUCTION_ORIGIN + "/rest/v1/projects?id=eq.1")
     with pytest.raises(canary.CanaryError) as refusal:
-        observed.check("qa", QA_ORIGIN)
+        observed.check("dev", DEV_ORIGIN)
     assert refusal.value.code == "cross_origin"
 
 
-def test_a_nonproduction_page_may_not_touch_production_at_all():
+def test_a_dev_page_may_not_touch_production_at_all():
     observed = canary.BrowserRequests()
-    observed.record(SITE + "/")
-    observed.record(QA_ORIGIN + "/rest/v1/projects")
+    observed.record(DEV_SITE + "/")
+    observed.record(DEV_ORIGIN + "/rest/v1/projects")
     observed.record(PRODUCTION_ORIGIN + "/favicon.ico")
     with pytest.raises(canary.CanaryError) as refusal:
-        observed.check("preprod", QA_ORIGIN)
+        observed.check("dev", DEV_ORIGIN)
     assert refusal.value.code == "cross_origin"
 
 
@@ -487,7 +545,7 @@ def test_a_nonproduction_page_may_not_touch_production_at_all():
 
 def test_a_failed_request_never_reports_the_response_body():
     body = {"message": "permission denied for relation work_items", "hint": PUBLISHABLE}
-    response = httpx.Response(403, json=body, request=httpx.Request("GET", QA_ORIGIN))
+    response = httpx.Response(403, json=body, request=httpx.Request("GET", DEV_ORIGIN))
     with pytest.raises(canary.CanaryError) as refusal:
         canary.ok(response, "reading the canary work item")
     assert refusal.value.code == "http"
@@ -496,11 +554,11 @@ def test_a_failed_request_never_reports_the_response_body():
 
 
 def test_a_request_expected_to_be_refused_fails_when_it_succeeds():
-    response = httpx.Response(200, json=[{"id": 1}], request=httpx.Request("PATCH", QA_ORIGIN))
+    response = httpx.Response(200, json=[{"id": 1}], request=httpx.Request("PATCH", DEV_ORIGIN))
     with pytest.raises(canary.CanaryError) as refusal:
         canary.refused(response, "rewriting a recorded Evolve stage")
     assert refusal.value.code == "authorization"
-    canary.refused(httpx.Response(401, request=httpx.Request("PATCH", QA_ORIGIN)), "x")
+    canary.refused(httpx.Response(401, request=httpx.Request("PATCH", DEV_ORIGIN)), "x")
 
 
 def test_a_transport_failure_reports_a_type_and_not_a_url():
@@ -520,7 +578,7 @@ def test_a_transport_failure_reports_a_type_and_not_a_url():
 
 def preflight_handler(*, project=None, membership=None, workers=None, inflight=None):
     project = project if project is not None else [
-        {"id": PROJECT, "name": "QA canary", "kind": "evolve", "source_url": SOURCE,
+        {"id": PROJECT, "name": "Dev canary", "kind": "evolve", "source_url": SOURCE,
          "workspace_id": PROJECT}]
     membership = membership if membership is not None else [{"role": "owner"}]
     workers = workers if workers is not None else [
@@ -554,7 +612,7 @@ def test_the_canary_identity_may_not_be_its_own_worker():
 
 
 def test_a_project_whose_source_is_not_the_authorized_source_is_refused():
-    project = [{"id": PROJECT, "name": "QA canary", "kind": "evolve",
+    project = [{"id": PROJECT, "name": "Dev canary", "kind": "evolve",
                 "source_url": "https://github.com/pallets/flask", "workspace_id": PROJECT}]
     with api(preflight_handler(project=project)) as client:
         with pytest.raises(canary.CanaryError) as refusal:
@@ -960,7 +1018,7 @@ def test_an_attempt_that_analysed_an_unpinned_commit_is_a_stale_identity():
 def test_the_result_file_is_private_json_at_the_named_path(tmp_path):
     secrets = canary.Secrets()
     path = tmp_path / "nested" / "stage-result.json"
-    canary.write_result(path, {"status": "passed", "stage": "qa"}, secrets)
+    canary.write_result(path, {"status": "passed", "stage": "dev"}, secrets)
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
     assert json.loads(path.read_text(encoding="utf-8"))["status"] == "passed"
     assert path.is_file()
@@ -1022,7 +1080,7 @@ def test_secrets_are_named_rather_than_reprinted_when_scrubbed():
 # ---------------------------------------------------------------------------
 
 def base_argv(**overrides):
-    values = {"--stage": "qa", "--site-origin": SITE, "--supabase-origin": QA_ORIGIN,
+    values = {"--stage": "dev", "--site-origin": DEV_SITE, "--supabase-origin": DEV_ORIGIN,
               "--commit": COMMIT, "--kind": "analysis", "--credentials": "/private/canary.json",
               "--output": "/tmp/stage-result.json"}
     values.update(overrides)
@@ -1040,6 +1098,8 @@ def base_argv(**overrides):
     {"--commit": "A" * 40},
     {"--commit": "a" * 39},
     {"--stage": "preview"},
+    {"--stage": "qa"},
+    {"--stage": "preprod"},
     {"--kind": "repair"},
     {"--timeout-seconds": "5"},
     {"--timeout-seconds": "100000"},
@@ -1063,7 +1123,7 @@ def test_a_refusal_before_any_network_call_still_writes_a_sanitized_result(tmp_p
     recorded = json.loads(output.read_text(encoding="utf-8"))
     assert recorded["status"] == "failed"
     assert recorded["failure"]["code"] == "credentials"
-    assert recorded["stage"] == "qa" and recorded["kind"] == "analysis"
+    assert recorded["stage"] == "dev" and recorded["kind"] == "analysis"
     assert "password" not in output.read_text(encoding="utf-8")
     assert stat.S_IMODE(output.stat().st_mode) == 0o600
 

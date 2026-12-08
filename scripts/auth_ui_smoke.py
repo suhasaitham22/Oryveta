@@ -217,10 +217,20 @@ def exercise(connection: dict, evidence: Path):
         browser = playwright.chromium.launch()
         pages = []
         browser_errors = []
+        runtime_requests = []
+
+        def record_runtime_request(request):
+            path = urlsplit(request.url).path
+            if path.startswith(("/rest/v1/work_items", "/rest/v1/factory_runs",
+                                "/rest/v1/factory_run_events", "/rest/v1/project_workers",
+                                "/rest/v1/evolve_", "/rest/v1/rpc/submit_")):
+                runtime_requests.append(path)
+
         try:
             contexts = [browser.new_context(viewport={"width": 1280, "height": 900}) for _ in addresses]
             for context in contexts:
                 context.on("page", lambda page: page.on("pageerror", lambda error: browser_errors.append(str(error))))
+                context.on("request", record_runtime_request)
             pages = [context.new_page() for context in contexts]
             sessions = [sign_in(page, mail, connection["API_URL"], address) for page, address in zip(pages, addresses)]
             with contextlib.ExitStack() as resources:
@@ -307,6 +317,11 @@ def exercise(connection: dict, evidence: Path):
                 expect(pages[0].get_by_role("button", name="Return to sign in", exact=True)).to_be_visible()
                 expect(pages[0].get_by_text(project_name, exact=True)).to_have_count(0)
                 assert not browser_errors, browser_errors
+                if os.environ.get("VITE_ORYVETA_EXECUTION_ENABLED") == "false":
+                    assert not runtime_requests, (
+                        "Execution-off collaboration contacted runtime endpoints", runtime_requests)
+                    print("Passed: configured collaboration with execution off and no runtime requests.",
+                          flush=True)
                 print("Passed: real new-tab email/PKCE login, reload, project invite/accept/viewer denial, private-session isolation, session-only sharing, revoke/replay/self-removal, sign-out, desktop/mobile rendering.", flush=True)
         except Exception:
             for index, page in enumerate(pages):

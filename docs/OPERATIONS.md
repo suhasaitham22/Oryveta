@@ -8,107 +8,114 @@ The initial public preview has a dedicated workflow in .github/workflows/preview
 
 ## Staged frontend release
 
-The source includes `release.yml` and its reusable `deploy-stage.yml`. They are
-an explicit frontend promotion path gated by real backend execution, not a
-provisioner or an always-on worker. Availability and deployment evidence belong
-in [STATUS.md](STATUS.md). Missing stage resources or credentials are failures,
-never a reason to skip a stage or reuse production.
+There are exactly two logical stages: **Dev** and **Production**. The previous
+managed QA/pre-production chain and its Vercel-token deploy helper are retired.
+This path uses the existing GitHub/Vercel integration and the existing production
+Supabase project; it creates no paid service, database project or custom domain.
+Availability and exercised results belong in [STATUS.md](STATUS.md).
 
-### Environment isolation
-
-`VITE_ORYVETA_STAGE` is one of `dev`, `preview`, `qa`, `preprod`, `production`.
-Local builds default to `dev`; Git previews default to `preview`. With neither
-Supabase variable set, those two stages support guest briefs/storyboards and
-the separate local engine, but create no hosted Auth client. The legacy local
-page also has no implicit cloud project. A partial pair is an error.
-
-Configured builds use `VITE_SUPABASE_URL` and
-`VITE_SUPABASE_PUBLISHABLE_KEY`. Only `dev` accepts loopback Supabase. No
-non-production stage may select the production project. QA, pre-prod and
-production require a complete hosted pair and a source SHA in
-`ORYVETA_RELEASE_SHA` (or `VERCEL_GIT_COMMIT_SHA`). A Vercel production target
-must declare production explicitly; Vite's ordinary production build mode
-does not grant production access.
-
-Each bundle emits public `release.json`: stage, commit, backend origin/project
-and whether Auth is configured, but no credentials. This is identity metadata,
-not a health endpoint. CLI packaging checks it, copies only the built assets
-into Vercel Build Output API v3, and scopes `connect-src` to that exact origin.
-Configured Git builds must separately match the checked-in CSP. Do not solve
-an origin mismatch by permitting every Supabase host.
-
-### Required platform configuration
-
-GitHub environments `qa`, `preprod` and `Production` must be limited to
-protected branches; Production needs an explicit reviewer and no admin bypass.
-The reusable workflow resolves environment names case-insensitively.
-Require PRs and the existing CI/browser checks on `main`; independent review
-requires another qualified maintainer, not an automatic self-approval.
-
-| Scope | Names | Required meaning |
+| Stage | Runtime and data | Release gate |
 | --- | --- | --- |
-| Repository variables | `QA_SUPABASE_PROJECT_REF`, `PREPROD_SUPABASE_PROJECT_REF`, `PRODUCTION_SUPABASE_PROJECT_REF` | Three distinct, actually provisioned projects; production remains the approved Oryveta project |
-| Each environment's variables | `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` | That stage's public browser configuration |
-| Each environment's variables | `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` | An existing authorized Vercel project, never an instruction to create paid resources |
-| Production variable | `PRODUCTION_SITE_ORIGIN` | The live production alias checked after promotion |
-| Each environment's secrets | `VERCEL_TOKEN`, `CANARY_CREDENTIALS_JSON` | Scoped deployment authority and an ordinary dedicated canary user's credentials |
-| Optional environment secret | `VERCEL_AUTOMATION_BYPASS_SECRET` | Access to protected previews; sent only to the exact frontend origin |
+| Dev | Local/CI Supabase with disposable accounts, SQL/RLS tests, real browser and worker integration; Vercel PR previews are guest-only by default | Required PR checks, including security, Python matrix, Docker and browser/auth checks |
+| Production | Existing Vercel frontend and Supabase identity/collaboration; hosted execution is deliberately off | Approved merge into protected `main`, then read-only verification of the Git-promoted frontend |
 
-The canary credential document contains `publishable_key`, `email`, `password`,
-`project_id` and the project's exact public GitHub `source_url`. Evolve also
-requires its reviewed `goal`, `configuration_sha256` and
-`implementation_sha256`. The latter must match the protected repair
-implementation in the checked-out release, not merely an old successful run.
-Never put a service-role/admin key or a worker refresh token in this document.
-The workflow creates a private temporary credential file and removes it in
-its cleanup step; only the sanitized canary result is uploaded.
+Vercel calls Dev deployments **Preview**. That provider label is not a third
+product stage. Dev does not provide an always-on shared hosted database:
+authenticated integration runs in isolated local/CI services, not against
+production. Free-plan quotas and pauses still apply; this is not an uptime SLA
+or permission to evade provider limits.
 
-Provision the dedicated canary project/user and registered workers separately.
-Review/apply the applicable migrations and private Storage policies first;
-this workflow deliberately does not reset a hosted database, replay the
-bootstrap schema, create users, install models or start a temporary worker
-to make a missing operated worker appear healthy. Deploy worker code and
-reviewed configuration through the operator process before releasing a
-frontend that depends on them. The repair digest is not remote attestation
-of the entire worker host or its dependencies.
+### Explicit build configuration
 
-### Promotion and integration gates
+`VITE_ORYVETA_STAGE` accepts only `dev` or `production`. Local builds default to
+Dev. Vercel's `preview`/`development` targets map to Dev; the retired product
+stage names are refused, not silently aliased.
 
-After the workflow is merged onto `main` and every prerequisite exists:
+Dev has no implicit backend. For local/CI integration, supply
+`VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` together from that
+isolated stack. A partial pair, privileged key or production project in Dev
+is refused. Deployed previews may not point users at a loopback backend.
+Unconfigured previews retain guest briefs/storyboards and no hosted Auth client.
+
+Vercel runs `node studio/scripts/vercel-build.mjs` from `apps/web`. Only a
+Production Git build whose provider, repository, branch and commit match the
+reviewed `apps/web/studio/production.json` can load that profile. The profile
+contains the already-public browser key and origins, never a service-role key,
+user session or deploy token. Conflicting explicit configuration fails the build.
+The production backend must also match the checked-in CSP; no wildcard
+Supabase policy is introduced. Dev never borrows this production profile.
+
+`VITE_ORYVETA_EXECUTION_ENABLED` is an explicit boolean string. Configured local
+Dev defaults on for its integration tests; unconfigured Dev stays off.
+Production receives `false` from the reviewed profile. With execution off, the
+hosted runtime panels are not mounted, so the browser does not submit or poll
+runtime work. Sign-in, project metadata, membership, private conversations and
+the separate self-hosted local engine remain available. This is a UI/operator
+policy, not an authorization boundary or a command to stop an existing worker;
+database RLS and worker grants remain authoritative.
+
+Every build emits credential-free **release manifest v2** at `release.json`
+(`/studio/release.json` for the local API): stage, commit, backend origin/project,
+Auth configuration and `execution_enabled`. These are declared bindings,
+not proof of worker health. Private engine receipts keep their separate v1
+contract; old release manifests and old stage names are rejected by the canary.
+
+### Git-driven production delivery
+
+Keep `main` protected by PRs, up-to-date branches, conversation resolution and
+the nine existing CI/browser checks, enforced for administrators. A reviewed
+merge is frontend release approval. The Vercel Git integration then builds and
+deploys `main`; no Vercel CLI token, additional managed stage project or custom
+environment entitlement is needed. Independent peer review still requires
+another qualified maintainer; a sole owner's approval is not independent review.
+
+The `Production verification` workflow (`release.yml`) runs on `main` pushes.
+It uses a bounded 600-second deployment wait budget, then checks
+the exact production binding, execution policy, public/deep-link routes, CSP,
+reserved backend-path 404s and reachable Auth settings with a UI-supported
+sign-in provider. Once the expected commit is served, defects fail immediately
+rather than being retried into a pass. It performs bounded GETs only and
+does not prove OAuth consent, external email delivery or worker availability.
+
+To repeat the read-only check:
 
 ```sh
-gh workflow run release.yml --repo suhasaitham22/Oryveta --ref main
+gh workflow run release.yml --repo suhasaitham22/Oryveta --ref main -f check=frontend
 ```
 
-Admission requires the exact dispatched protected-main SHA and all nine
-required GitHub Actions checks to have completed successfully for that SHA.
-The chain is QA, pre-production, then manually approved Production. QA must
-complete a real repository-analysis canary; pre-production and Production
-must complete Reviewed Evolve, verify private artifacts and the exact
-candidate decision. The canary never starts its own worker. A queued job with
-no worker, failed verification, wrong source/configuration/hash, missing schema
-or timeout fails the gate and prevents promotion.
+GitHub's `Production` environment approval is retained for the separate
+mutating execution check below. It does **not** gate Vercel's Git integration;
+the protected merge is the frontend promotion gate. Do not describe a green
+frontend verification as successful production coding.
 
-Stage bundles are rebuilt with their explicit public configuration and the
-same source revision. They are not falsely described as byte-identical across
-different backends. Non-production deployments are previews in the existing
-Vercel project. Production uses `--prod --skip-domain`, so its real-service
-canary runs before traffic moves. Only success permits `vercel promote`;
-a final read-only check verifies the production alias's release identity,
-routes and CSP. The source disables automatic Git deployments from `main`
-to prevent that integration from bypassing this workflow.
+### Production execution stays off
 
-The dedicated production canary may mutate only its own project/work item.
-It is not the destructive fault-injection suite, a customer repository test,
-or evidence of GitHub OAuth consent/email delivery. Failures cancel only the
-canary's own unfinished work; private evidence remains governed by retention
-policy. Do not reuse customer credentials or place private traces in CI logs.
+The operator explicitly selected keeping production execution off. This change
+does not provision a worker, start a model, apply production migrations or
+register a machine identity. Enabling it later requires an approved host,
+reviewed migrations/private Storage, dedicated worker and canary identities,
+pinned model/runner/configuration, resource limits and operational ownership.
+Changing a boolean does not supply those prerequisites.
 
-If the post-promotion alias check fails, treat the release as failed and use
-Vercel rollback to a recorded, verified previous production deployment.
-Frontend rollback is not a database rollback and must not restore stale
-worker refresh tokens. Host restart, capacity, backup/restore and incident
-ownership remain prerequisites to an operated service.
+The optional `check=execution` workflow input is a separate, manually approved
+canary. It refuses the off policy before reading its operator secret or preparing
+credentials. Once explicitly enabled, `CANARY_CREDENTIALS_JSON` must contain an
+ordinary dedicated canary account, project/source/goal and reviewed configuration
+and engine digests—never an admin key or worker refresh token. The helper checks
+the protected engine identity and writes a private temporary credential file.
+The canary still requires an independently operated worker, real verification,
+private artifact hashes and the exact-candidate decision; it never starts a
+worker or fabricates success. Only sanitized results may be retained.
+
+### Recovery
+
+If the new frontend cannot build, Vercel retains the previous deployment.
+A failed post-deploy check needs investigation, not a disabled check. Revert a
+faulty application change through a protected PR while retaining the working
+two-stage delivery configuration, or use an authorized Vercel rollback to a
+verified prior deployment. Do not restore the retired `main` deployment-disable
+rule as an attempted frontend rollback. Frontend rollback is not a database
+rollback and must not restore stale worker refresh tokens.
 
 ## Durable job state
 
