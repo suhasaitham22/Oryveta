@@ -16,6 +16,91 @@
 
 The goal is verifiable maintenance changes for small teams first, then the broader Start New/Evolve factory. Community software is $0; hosted preview capacity and proposed Team pricing remain governed by [PRICING.md](PRICING.md). Consented real-repository outcomes, repeat use, review effort and willingness to pay—not additional website polish—are the next qualification evidence.
 
+## No-new-provider-spend AI qualification — 2026-12-08
+
+**Result:** genuine local inference and sandbox execution passed; this is not
+a trial-credit integration, a fake model or a production execution rollout.
+Executable source was the merged two-stage revision
+`8dc769f423ae4b9aed4e2483db44f555429c9a99`. The existing adapter, checks,
+authorization and production execution-off policy were not weakened.
+[Provider terms and selection](INFRASTRUCTURE.md#non-trial-free-options-checked--2026-12-08)
+and the [Mistral repair recipe](MODEL-GATEWAY.md#no-api-fee-mistral-repair)
+keep license cost, service quotas and host availability separate.
+
+### Observed local results
+
+- Downloaded the real Apache-2.0 `ministral-3:3b` weights: **2,953,840,808 bytes**,
+  Q4_K_M, digest
+  `f04aa1c738f64e13c625b82ae92504fc0260fa6723b509ed1ece0fa188179b1d`.
+  Ollama 0.40.8 advertised native tools, completion and vision; the local
+  adapter verified the installed non-cloud model identity.
+- The unchanged numeric-version repair smoke passed **all seven checks**:
+  five model turns, four tool calls and 6,130 observed tokens. Its actual
+  exported candidate then passed independent re-verification in new containers
+  with **zero model calls and zero inference tokens**. No candidate was
+  published to a repository.
+- **Mistral did not pass the larger Evolve qualification.** Requirements and
+  planning passed, but implementation returned `model_unavailable`; no
+  successful candidate or approval was claimed. Private failure evidence was
+  retained. A small repair pass is not general agent-quality evidence.
+- Separately selected the already-installed Apache-2.0 `qwen3-coder:30b`,
+  digest `06c1097efce0431c2045fe7b2e5108366e43bee1b4603a7aded8f21689e90bca`.
+  The real browser/worker/Supabase/Ollama/Docker journey passed all **seven
+  stages and eight protected checks** against the operator-defined Click
+  memoryview extension, including baseline reproduction and preservation.
+  This was not a claim of an upstream Click bug or a general coding benchmark.
+- The browser submitted work, closed, reconnected, downloaded the candidate
+  and patch with byte/hash verification, displayed at 390px and 320px without
+  horizontal overflow, and approved the exact candidate. Duplicate submission,
+  cross-tenant artifact access, stale/unauthorized approval, cancellation of
+  late completion and revoked-worker admission were exercised. Five proposed
+  lessons passed the approval/activation lifecycle. This run did **not**
+  exercise the optional crash/restart mode.
+- Successful Dev run: `60dccfee-4a2a-45be-951a-aa5eb442095a`; Click source:
+  `08b803cf32ceb2ae6a772c62d5da42757a897d44`; candidate:
+  `2e2133d0210a50dfda91aa8364939b05f67de2ec0fd2dcc3ff058df846adc5b5`.
+- **13 real Docker isolation tests passed** on the existing Linux/arm64 Colima
+  host and pinned Python image
+  `sha256:b18b261e1b4974b4f321451ad5251ded85abb22c2b8b262da527dda1d031ab30`.
+  Checks covered network denial, host/root write denial, secret/socket absence,
+  resource bounds and watchdog/controller-loss cleanup. Initial operator
+  attempts correctly refused an unshared run directory and, separately, a
+  missing Docker configuration; selecting the existing approved mount/context
+  resolved them. No whole-home VM share, privileged runner or host fallback
+  was introduced.
+- Six schema/migration files and five SQL authorization suites passed on a
+  fresh **local native Supabase** stack. No new hosted database or production
+  migration was used. Inference ran natively on the Mac; generated code ran
+  inside the restricted containers. These are distinct trust boundaries.
+
+### Hosted state and remaining prerequisites
+
+Read-only management confirmed Oryveta's Supabase organization on **Free** and
+its existing production project `ACTIVE_HEALTHY`. The account already has two
+active projects; no unrelated project was deleted or paused to free a slot.
+Dev continues to use local/CI data, not production records or paid branching.
+
+All four merged-main workflows passed at the source revision above: CI,
+React/auth browser QA, legacy browser smoke and production verification.
+The production verifier also passed locally: exact commit/backend binding,
+five public routes with exact-origin CSP, six reserved paths absent, email
+and GitHub sign-in configured, and `execution_enabled=false`. This was
+read-only frontend verification, not an OAuth consent or coding canary.
+
+Cloudflare's saved authorization was expired and could not refresh;
+Wrangler 4.172.0 under Node 24 could not authenticate. The Vercel CLI also
+reported logged out. Git-driven frontend deployment still works, but does
+not supply those administrative/API credentials. No hosted inference,
+provider plan upgrade, sandbox subscription or remote adapter was activated.
+
+Continuous production execution still needs an approved available host,
+dedicated worker/canary identities, reviewed schema and private Storage,
+pinned configuration and explicit enablement. Remote-provider integration
+would additionally need renewed authentication, verified free entitlement
+and its own end-to-end qualification; changing the local-only endpoint
+allowlist is not a safe substitute. The operator's hardware, power, disk,
+backups and uptime are not free services or guaranteed for life.
+
 ## Free Dev → Production delivery — 2026-12-07
 
 The operator requested exactly two logical stages and selected keeping
