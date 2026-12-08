@@ -45,6 +45,64 @@ generations; their reservation is charged conservatively. Models that cannot
 disable thinking may still exhaust a small budget and fail explicitly. The
 gateway never increases the caller's limit or retries with paid inference.
 
+## No-API-fee Mistral repair
+
+The local repair CLI also accepts **`ministral-3:3b`**, the approximately 3 GB
+Q4_K_M distribution of Mistral's
+[Ministral 3 3B Instruct](https://huggingface.co/mistralai/Ministral-3-3B-Instruct-2512).
+Its weights use Apache-2.0 and support native tools/JSON output. The software
+and downloaded weights require no inference subscription, trial credits or
+provider account. Hardware, electricity, disk and operating the host are still
+the operator's responsibility. A permissive weights license is not a claim
+that the training data/pipeline or hosted compute are freely available.
+
+The small repair qualification passed, but the larger Click Reviewed Evolve
+qualification failed during implementation with `model_unavailable`. Do not
+promote this small model as a generally qualified Evolve worker. The separately
+selected, already-installed `qwen3-coder:30b` passed that full Dev journey; it
+is not an automatic fallback and requires substantially more RAM and disk.
+
+This is the **repair CLI**, not the text gateway above. Use an installed
+Python environment containing Oryveta, Ollama supporting this model, `curl`,
+`jq`, and a local Docker context with a preloaded Python image. The example
+names the qualified Mac/Colima context; choose your own approved context
+elsewhere. `RUN_ROOT` must be visible at the same absolute path inside the
+Docker VM. Keep that share narrow; do not expose the whole home directory to
+fix a missing mount.
+
+```sh
+ollama pull ministral-3:3b
+DOCKER_CONTEXT=colima-oryveta-factory
+RUN_ROOT="$HOME/.oryveta/repair-runs"
+MODEL_DIGEST="$(curl --fail --silent http://127.0.0.1:11434/api/tags |
+  jq -er '.models[] | select(.name == "ministral-3:3b") | .digest')"
+IMAGE_ID="$(docker --context "$DOCKER_CONTEXT" image inspect \
+  python:3.12-slim --format '{{.Id}}')"
+python scripts/smoke_coding.py \
+  --model ministral-3:3b --model-digest "$MODEL_DIGEST" \
+  --image "$IMAGE_ID" --docker-context "$DOCKER_CONTEXT" \
+  --run-root "$RUN_ROOT" \
+  --output "$HOME/.oryveta/repair-evidence/ministral-first-run"
+```
+
+The output directory must be new. Retain the resolved model/image digests and
+private evidence; mutable tags are not a deployment pin. Passing this bounded
+repair checks a real model and real containers, not general coding quality.
+See [dated qualification results](STATUS.md) for the exercised scope.
+
+On the qualified Mac, inference runs in the trusted native loopback Ollama
+process, **not inside the code sandbox**. Generated candidate checks run as
+non-root in fresh network-disabled Linux containers, with read-only source
+and root filesystem, bounded scratch/CPU/memory/pids/output and a watchdog.
+The controller owns scope and expected results; no Docker socket, host
+credentials, paid fallback or automatically executable model commands enter
+the candidate container. This is not a hardened multi-tenant hosting claim.
+
+The hosted frontend is not connected to this local CLI. Reviewed Evolve
+requires its separate scoped worker, protected configuration, database schema
+and private artifact storage. Installing a model does not enable production
+execution or make this machine an always-on service.
+
 ## Configuration
 
 Install Ollama separately, pull a model that fits your own machine, then set the variables below on the API host:
