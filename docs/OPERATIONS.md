@@ -196,6 +196,11 @@ Apply `reviewed_evolve_runtime.sql` after the existing migration chain and enabl
 
 The service command is documented in [IMPLEMENTATION.md](IMPLEMENTATION.md#reviewed-evolve-worker). For a Linux VM, `deploy/oryveta-evolve.service` is a **user** unit for an unprivileged worker account. Install the application environment at `/opt/oryveta/venv`, configuration at `~/.config/oryveta/evolve.json`, and its independently provisioned credential at the user state directory's `oryveta/credentials.json`. The unit uses a private state directory, bounded restarts, a termination deadline and no public listener. An administrator must configure user-service lingering if the worker should survive logout.
 
+For Groq, the user unit points to `~/.config/oryveta/groq.key`; provision that
+file as the worker user with mode `0600`. A deployment using a different
+secret mount must override `ORYVETA_GROQ_API_KEY_FILE` in the unit environment,
+not rely on a shell export. The file reference grants no provider capacity.
+
 The worker account needs an approved Docker context on its cloud host, preferably rootless, and the pinned image. Never expose the socket or credentials to repository checks. For Groq, provision an owner-private key file and set `ORYVETA_GROQ_API_KEY_FILE`; verify the upstream Free/no-card plan and data controls before any request. The application cannot establish billing entitlement from a key. The alternative Ollama mode requires a separately provisioned loopback server with `OLLAMA_NO_CLOUD=1` set on that server itself; it is not a fallback.
 
 Keep worker/session state separate per process; scale with distinct identities rather than copies of one rotating refresh token. The historical macOS qualification setup is not an approved production or verification host under the current cloud-only policy.

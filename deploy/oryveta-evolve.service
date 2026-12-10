@@ -1,6 +1,7 @@
 # Install as a systemd user service for a dedicated, unprivileged worker user.
-# Pre-provision the model, rootless Docker image/context, reviewed configuration,
-# and independently registered worker credentials. This unit never provisions them.
+# Pre-provision the selected provider, Docker image/context, reviewed config,
+# and independently registered worker credentials. This unit provisions none.
+# Groq uses the owner-private key file below; Ollama configurations ignore it.
 [Unit]
 Description=Oryveta project-scoped reviewed Evolve worker
 After=network-online.target
@@ -13,6 +14,7 @@ Type=simple
 WorkingDirectory=/opt/oryveta
 Environment=PYTHONUNBUFFERED=1
 Environment=OLLAMA_NO_CLOUD=1
+Environment=ORYVETA_GROQ_API_KEY_FILE=%h/.config/oryveta/groq.key
 UMask=0077
 StateDirectory=oryveta
 ExecStart=/opt/oryveta/venv/bin/python -m oryveta_engine.factory_service --evolve-config %h/.config/oryveta/evolve.json --credentials %S/oryveta/credentials.json --work-root %S/oryveta/runs
