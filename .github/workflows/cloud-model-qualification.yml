@@ -83,6 +83,76 @@ jobs:
           ], env=environment, check=True, timeout=120)
           PY
 
+  cloud-host:
+    name: Cloud VM bootstrap and admission smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - name: Install the real VM bootstrap on disposable cloud compute
+        run: |
+          set -euo pipefail
+          sudo mkdir -p /opt/oryveta
+          sudo cp -a . /opt/oryveta/
+          sudo bash /opt/oryveta/deploy/cloud-bootstrap.sh
+          docker pull python:3.12-slim
+      - name: Exercise VM CLI, real Docker admission and private handoff
+        run: |
+          python - <<'PY'
+          import json
+          import subprocess
+          import sys
+          import time
+
+          sys.path.insert(0, 'scripts')
+          from smoke_coding import specification
+          result = subprocess.run([
+              '/opt/oryveta/venv/bin/python', '-m', 'oryveta_engine.cloud_supervisor'],
+              capture_output=True, text=True, timeout=30)
+          assert result.returncode == 1
+          assert json.loads(result.stdout)['reason'] == 'cloud_host_required'
+          cli = ['sudo', 'runuser', '-u', 'oryveta', '--',
+                 '/opt/oryveta/venv/bin/python', '-m', 'oryveta_engine.cloud_worker']
+          result = subprocess.run(cli + ['run'], capture_output=True, text=True, timeout=30)
+          assert result.returncode != 0, 'Uninitialized worker must not claim work'
+          result = subprocess.run(cli + ['receive'], input=b'{"model_key":"bad"}',
+                                  capture_output=True, timeout=30)
+          assert result.returncode != 0, 'Malformed credentials must be refused'
+          image = json.loads(subprocess.check_output(
+              ['docker', 'image', 'inspect', 'python:3.12-slim']))[0]
+          # Synthetic keys test only private handoff and real Docker preflight.
+          # No Auth, Groq inference or Railway API request is made by receive.
+          payload = {
+              'schema_version': 1, 'project_id': '11111111-1111-4111-8111-111111111111',
+              'supabase_url': 'https://aaaaaaaaaaaaaaaaaaaa.supabase.co',
+              'publishable_key': 'sb_publishable_' + 'x' * 32,
+              'access_token': 'synthetic-access-token',
+              'expires_at': time.time() + 3600,
+              'model_key': 'synthetic-groq-key-1234567890',
+              'config': specification('groq', 'openai/gpt-oss-20b', None, image['Id'], 'default'),
+              'runner_pull_ref': image['RepoDigests'][0], 'max_run_seconds': 600,
+          }
+          result = subprocess.run(cli + ['receive'], input=json.dumps(payload).encode(),
+                                  capture_output=True, timeout=240)
+          if result.returncode:
+              raise SystemExit('VM receive failed: ' + result.stdout.decode(errors='replace'))
+          subprocess.run(['sudo', 'runuser', '-u', 'oryveta', '--',
+                          '/opt/oryveta/venv/bin/python', '-c',
+                          'from pathlib import Path; import json,stat; '
+                          'p=Path("/var/lib/oryveta/credentials.json"); '
+                          'd=json.loads(p.read_text()); '
+                          'assert d["session_kind"] == "access_only"; '
+                          'assert not d.get("refresh_token"); '
+                          'assert stat.S_IMODE(p.stat().st_mode) == 0o600'],
+                         check=True, timeout=30)
+          print('PASS cloud bootstrap, uninitialized refusal, Docker admission and access-only handoff')
+          PY
+
   reviewed-evolve:
     name: Real cloud inference and isolated Dev Evolve
     if: github.event_name == 'workflow_dispatch'

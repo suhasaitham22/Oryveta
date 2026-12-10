@@ -1,0 +1,12 @@
+# Select this config path for a dedicated Railway service; one /data volume.
+# Secrets and reviewed operator configuration are provisioned separately.
+[build]
+builder = "DOCKERFILE"
+dockerfilePath = "Dockerfile"
+
+[deploy]
+startCommand = "python -m oryveta_engine.cloud_supervisor"
+healthcheckPath = "/healthz"
+healthcheckTimeout = 180
+restartPolicyType = "NEVER"
+numReplicas = 1

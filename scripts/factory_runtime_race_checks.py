@@ -101,6 +101,7 @@ SQL_FILES = (
     "supabase/migrations/durable_factory_runtime.sql",
     "supabase/migrations/retained_attribution_and_lease_clock.sql",
     "supabase/migrations/reviewed_evolve_runtime.sql",
+    "supabase/migrations/cloud_worker_demand.sql",
 )
 
 INSTANCE = "00000000-0000-0000-0000-000000000000"
