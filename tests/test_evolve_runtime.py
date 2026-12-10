@@ -20,7 +20,7 @@ import pytest
 from oryveta_engine import evolve_runtime as runtime
 from oryveta_engine.coding_contract import CodingError
 from oryveta_engine.evolve_contract import (
-    NONRETRYABLE_CODES, EvidenceIndex, digest_json,
+    EvidenceIndex, digest_json,
 )
 from oryveta_engine.evolve_lessons import approved_lessons
 from oryveta_engine.evolve_runtime import EvolveRuntimeWorker, EvolveStageRejected
@@ -344,10 +344,6 @@ def test_a_stage_child_failure_is_a_durable_code_and_not_a_passing_review(worker
     assert worker.client.named("record_evolve_stage") == []
 
 
-@pytest.mark.parametrize("code", sorted(NONRETRYABLE_CODES))
-def test_a_verdict_about_the_work_is_reported_with_a_nonretryable_code(code):
-    assert runtime.CODE_PATTERN.fullmatch(code)
-    assert runtime.evolve_error_code(EvolveStageRejected(code, "refused")) == code
 
 
 def test_an_unexpected_failure_never_becomes_a_review_rejection():

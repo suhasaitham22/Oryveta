@@ -1,0 +1,200 @@
+name: Cloud model qualification
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      model:
+        description: Groq model to qualify with an operator-verified Free account
+        required: true
+        type: choice
+        default: openai/gpt-oss-20b
+        options:
+          - openai/gpt-oss-20b
+          - openai/gpt-oss-120b
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloud-model-qualification-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  credential-admission:
+    name: Cloud CLI safety smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - name: Install reviewed project dependencies
+        run: python -m pip install -e .
+      - name: Provision the cloud runner's check image
+        run: docker pull python:3.12-slim
+      - name: Exercise the real CLI without cloud credentials
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+          import sys
+
+          image = subprocess.check_output(
+              ['docker', 'image', 'inspect', 'python:3.12-slim', '--format', '{{.Id}}'],
+              text=True).strip()
+          root = Path(os.environ['RUNNER_TEMP'])
+          output = root / 'oryveta-cloud-credential-refusal'
+          environment = dict(os.environ)
+          environment.pop('ORYVETA_GROQ_API_KEY_FILE', None)
+          result = subprocess.run([
+              sys.executable, 'scripts/smoke_coding.py', '--provider', 'groq',
+              '--model', 'openai/gpt-oss-20b', '--image', image,
+              '--docker-context', 'default', '--run-root', str(root / 'oryveta-cloud-runs'),
+              '--output', str(output),
+          ], env=environment, capture_output=True, text=True, timeout=60)
+          reports = []
+          for line in (result.stdout + '\n' + result.stderr).splitlines():
+              try:
+                  value = json.loads(line)
+              except ValueError:
+                  continue
+              if isinstance(value, dict):
+                  reports.append(value)
+          if result.returncode != 1 or not any(
+              report.get('error_code') == 'model_credentials' for report in reports
+          ):
+              raise SystemExit('Cloud CLI did not explicitly refuse missing credentials')
+          if (output / 'candidate.zip').exists():
+              raise SystemExit('An uncredentialed cloud run exported a candidate')
+          print('PASS real cloud CLI refuses missing credentials without producing a candidate')
+          subprocess.run([
+              sys.executable, 'scripts/smoke_reverify.py', '--provider', 'groq',
+              '--model', 'openai/gpt-oss-20b', '--image', image,
+              '--docker-context', 'default', '--run-root', str(root / 'oryveta-cloud-runs'),
+              '--output', str(root / 'oryveta-cloud-reverification'),
+          ], env=environment, check=True, timeout=120)
+          PY
+
+  reviewed-evolve:
+    name: Real cloud inference and isolated Dev Evolve
+    if: github.event_name == 'workflow_dispatch'
+    needs: credential-admission
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: Preview
+    env:
+      SUPABASE_EXPERIMENTAL_STACK: '1'
+      PLAYWRIGHT_SKIP_BROWSER_GC: '1'
+      VITE_ORYVETA_STAGE: dev
+      VITE_ORYVETA_EXECUTION_ENABLED: 'true'
+      ORYVETA_RELEASE_SHA: ${{ github.sha }}
+      QUALIFICATION_MODEL: ${{ inputs.model }}
+    steps:
+      - name: Admit only a reviewed main revision with a provisioned credential
+        env:
+          HAS_FREE_CREDENTIAL: ${{ secrets.GROQ_FREE_API_KEY != '' }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main
+          if [ "$HAS_FREE_CREDENTIAL" != true ]; then
+            echo 'Missing GROQ_FREE_API_KEY: verify a no-card Free account and its data controls before provisioning this secret.' >&2
+            exit 1
+          fi
+          # Key presence is not proof of provider billing entitlement. The
+          # operator must verify the upstream Free plan before supplying it.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Install reviewed project and browser dependencies
+        run: |
+          set -euo pipefail
+          python -m pip install -e . 'playwright==1.64.1'
+          python -m playwright install --with-deps chromium
+          npm --prefix apps/web/studio ci --no-audit --no-fund
+      - name: Set private disposable Dev paths
+        run: |
+          echo "SUPABASE_HOME=$RUNNER_TEMP/oryveta-cloud-qualification-supabase" >> "$GITHUB_ENV"
+          echo "ORYVETA_GROQ_API_KEY_FILE=$RUNNER_TEMP/oryveta-groq-key" >> "$GITHUB_ENV"
+      - name: Start isolated Dev database services on the cloud runner
+        run: |
+          set -euo pipefail
+          umask 077
+          npx --yes supabase@2.121.0 start --runtime native --eager --output-format json > "$RUNNER_TEMP/oryveta-cloud-connections.json"
+      - name: Resolve the cloud runner's verification image
+        run: |
+          set -euo pipefail
+          docker pull python:3.12-slim
+          image="$(docker image inspect python:3.12-slim --format '{{.Id}}')"
+          echo "ORYVETA_QUALIFICATION_IMAGE=$image" >> "$GITHUB_ENV"
+      - name: Materialize the inference credential privately
+        env:
+          GROQ_FREE_API_KEY: ${{ secrets.GROQ_FREE_API_KEY }}
+        run: |
+          python - <<'PY'
+          import os
+          key = os.environ.pop('GROQ_FREE_API_KEY', '')
+          if not key or key != key.strip() or len(key.encode()) > 4096:
+              raise SystemExit('The configured inference credential is missing or invalid')
+          descriptor = os.open(os.environ['ORYVETA_GROQ_API_KEY_FILE'],
+                               os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+          with os.fdopen(descriptor, 'w', encoding='utf-8') as handle:
+              handle.write(key)
+          PY
+      - name: Exercise the real browser-to-worker flow with cloud inference
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+          import sys
+
+          sys.path.insert(0, 'scripts')
+          import auth_ui_smoke as ui
+
+          connections_path = Path(os.environ['RUNNER_TEMP']) / 'oryveta-cloud-connections.json'
+          payload = json.loads(connections_path.read_text())
+          connection = payload.get('env', payload)
+          ui.loopback(connection['API_URL'])
+          ui.loopback(connection['DB_URL'])
+          ui.apply_sql(connection)
+          output = Path(os.environ['RUNNER_TEMP']) / 'oryveta-cloud-evolve'
+          with ui.studio(connection):
+              subprocess.run([
+                  sys.executable, 'scripts/evolve_runtime_smoke.py',
+                  '--provider', 'groq', '--model', os.environ['QUALIFICATION_MODEL'],
+                  '--connections', str(connections_path), '--skip-sql',
+                  '--image', os.environ['ORYVETA_QUALIFICATION_IMAGE'],
+                  '--docker-context', 'default', '--ui-origin', ui.ORIGIN,
+                  '--output', str(output),
+              ], check=True)
+          PY
+      - name: Retain sanitized qualification result only
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: cloud-model-qualification-result
+          path: ${{ runner.temp }}/oryveta-cloud-evolve/result.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Remove disposable services and credential files
+        if: always()
+        run: |
+          set -euo pipefail
+          trap 'rm -f -- "$RUNNER_TEMP/oryveta-groq-key" "$RUNNER_TEMP/oryveta-cloud-connections.json"' EXIT
+          if [ -s "$RUNNER_TEMP/oryveta-cloud-connections.json" ]; then
+            npx --yes supabase@2.121.0 stack destroy --yes
+          fi

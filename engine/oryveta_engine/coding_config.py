@@ -1,4 +1,10 @@
-"""Strict operator-owned configuration for local repair; never supplied by a model."""
+"""Strict operator-owned configuration for repair; never supplied by a model.
+
+The operator alone selects the inference provider, the served model, the runner
+image, the editable scope and every expected check value. Parsing never reads a
+credential of any kind, so a hosted configuration can be resolved -- and the
+model-free re-verification path can run it -- with no API key present at all.
+"""
 from __future__ import annotations
 
 import math
@@ -9,8 +15,8 @@ from hashlib import sha256
 from pathlib import PurePosixPath
 
 from .coding_contract import (
-    CheckSpec, CodingError, FactorySpec, LoopLimits, ModelSpec, RunnerSpec,
-    canonical_json, strict_json,
+    GROQ_MODELS, GROQ_PROVIDER, LOCAL_PROVIDER, CheckSpec, CodingError, FactorySpec,
+    GroqModelSpec, LoopLimits, ModelSpec, RunnerSpec, canonical_json, strict_json,
 )
 from .model_runtime import validate_local_ollama_url
 
@@ -68,15 +74,10 @@ def _checks(value) -> tuple[CheckSpec, ...]:
     return tuple(result)
 
 
-def parse_spec(data: object) -> FactorySpec:
-    data = _object(data, {"schema_version", "model", "runner", "limits", "read_paths",
-                          "write_paths", "development_checks", "acceptance_checks"},
-                   {"schema_version", "model", "runner", "read_paths", "write_paths",
-                    "development_checks", "acceptance_checks"})
-    if type(data["schema_version"]) is not int or data["schema_version"] != 1:
-        raise CodingError("invalid_config", "unsupported factory configuration version")
-    model = _object(data["model"], {"name", "digest", "endpoint", "context_tokens", "output_tokens"},
-                    {"name", "digest"})
+def _local_model(model: dict) -> ModelSpec:
+    """A local Ollama model, pinned to real installed weights."""
+    model = _object(model, {"provider", "name", "digest", "endpoint", "context_tokens",
+                            "output_tokens"}, {"name", "digest"})
     name = model["name"]
     if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9._:-]{1,100}", name):
         raise CodingError("invalid_config", "invalid local model name")
@@ -90,10 +91,59 @@ def parse_spec(data: object) -> FactorySpec:
     try:
         endpoint = validate_local_ollama_url(endpoint)
     except (ValueError, TypeError, AttributeError):
-        raise CodingError("invalid_config", "model endpoint must be an approved local Ollama origin") from None
-    model_spec = ModelSpec(name, digest, endpoint,
-                           _integer(model.get("context_tokens", 16384), 4096, 32768),
-                           _integer(model.get("output_tokens", 1024), 128, 2048))
+        raise CodingError("invalid_config",
+                          "model endpoint must be an approved local Ollama origin") from None
+    return ModelSpec(name, digest, endpoint,
+                     _integer(model.get("context_tokens", 16384), 4096, 32768),
+                     _integer(model.get("output_tokens", 1024), 128, 2048))
+
+
+def _groq_model(model: dict) -> GroqModelSpec:
+    """A reviewed hosted Groq model, pinned to its remote binding.
+
+    No endpoint, no credential and no digest is accepted: the origin is
+    compiled in, the secret lives only in an operator-owned file named by the
+    environment, and a hosted provider publishes no weight digest an operator
+    could legitimately pin -- so a supplied one would be a fabrication and is
+    refused as an unsupported field. The token bounds are the same ones every
+    other operator configuration in this project already has to satisfy.
+    """
+    model = _object(model, {"provider", "name", "context_tokens", "output_tokens"},
+                    {"provider", "name"})
+    if model["name"] not in GROQ_MODELS:
+        raise CodingError("invalid_config",
+                          "the Groq model is not in the reviewed operator allowlist")
+    return GroqModelSpec(model["name"],
+                         _integer(model.get("context_tokens", 32768), 4096, 32768),
+                         _integer(model.get("output_tokens", 2048), 128, 2048))
+
+
+def _model(value: object) -> ModelSpec | GroqModelSpec:
+    """Resolve the one pinned model the operator's provider tag selects.
+
+    The tag is the operator's and is never inferred from a name, a digest or an
+    endpoint: an unknown provider is refused rather than guessed, and parsing a
+    hosted configuration reads no credential at all, so the model-free
+    re-verification path stays usable with no key present.
+    """
+    if not isinstance(value, dict):
+        raise CodingError("invalid_config", "the model section must be a JSON object")
+    provider = value.get("provider", LOCAL_PROVIDER)
+    if provider == LOCAL_PROVIDER:
+        return _local_model(value)
+    if provider == GROQ_PROVIDER:
+        return _groq_model(value)
+    raise CodingError("invalid_config", "unsupported model provider")
+
+
+def parse_spec(data: object) -> FactorySpec:
+    data = _object(data, {"schema_version", "model", "runner", "limits", "read_paths",
+                          "write_paths", "development_checks", "acceptance_checks"},
+                   {"schema_version", "model", "runner", "read_paths", "write_paths",
+                    "development_checks", "acceptance_checks"})
+    if type(data["schema_version"]) is not int or data["schema_version"] != 1:
+        raise CodingError("invalid_config", "unsupported factory configuration version")
+    model_spec = _model(data["model"])
     runner = _object(data["runner"], {"image", "docker_context", "timeout_seconds", "memory_mb",
                                      "cpus", "pids", "tmpfs_mb", "output_bytes"}, {"image"})
     if not isinstance(runner["image"], str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", runner["image"]):

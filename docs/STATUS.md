@@ -2,7 +2,7 @@
 
 ## Current capability and release map
 
-**Current boundary:** Reviewed Evolve exists in source and configured self-hosting, while hosted execution is deliberately off. The Dev → Production path deploys the frontend and its collaboration configuration, not an always-on worker or customer-generated code. Dated verification below keeps source, local integration, preview and production evidence separate; none establishes an enterprise availability or isolation guarantee.
+**Current boundary:** Reviewed Evolve and opt-in Groq inference exist in source, while production execution remains off pending eligible cloud accounts, a deployed worker and a passing canary. The current operating policy is free-cloud-only: no Mac runtime, no card or hold, no trial-dependent hosting and no paid/local fallback. Dated evidence below distinguishes source, cloud CI, earlier local qualification, preview and production; none establishes an availability guarantee.
 
 | Surface | Implemented boundary | Not implied |
 | --- | --- | --- |
@@ -11,10 +11,57 @@
 | Public design and pricing | Evidence-led Home, Pricing, labelled synthetic example downloads and a free-preview entry, verified in the review preview | Billing, customer traction, YC affiliation or a commercial launch |
 | Local FastAPI/SQLite engine | Separate identity, deterministic starters and bounded read-only source analysis | A bridge that forwards hosted sessions into local tools |
 | Local coding CLI | Model-driven scoped repair, interruption checkpoints and private candidate export; model-free re-verification of an explicitly supplied candidate | Resume/replay, automatic approval, GitHub publication, remote attestation or multi-tenant production isolation |
-| Reviewed Evolve | Source implementation with durable project work, Pydantic AI roles, independent reviews, protected checks, private artifacts, exact-candidate human decisions and scoped lessons; exercised locally below | Operated cloud hosting, private GitHub App publication, automatic deployment or general model-quality qualification |
+| Reviewed Evolve | Source implementation with durable project work, typed roles, explicit provider selection, protected checks, private artifacts, exact-candidate human decisions and scoped lessons | Operated cloud hosting, successful live Groq inference, private GitHub App publication or automatic deployment |
 | Dev → Production delivery | Isolated Dev integration and guest PR previews; protected-main Git deployment using a reviewed public production profile and read-only post-deploy verification | A permanently hosted Dev database, unlimited free capacity, or enabled production execution |
 
 The goal is verifiable maintenance changes for small teams first, then the broader Start New/Evolve factory. Community software is $0; hosted preview capacity and proposed Team pricing remain governed by [PRICING.md](PRICING.md). Consented real-repository outcomes, repeat use, review effort and willingness to pay—not additional website polish—are the next qualification evidence.
+
+## Cloud inference implementation and cloud-CI proof — 2026-12-10
+
+[PR #61](https://github.com/suhasaitham22/Oryveta/pull/61) adds real Groq HTTP
+inference to the existing repair and Reviewed Evolve paths. It supports native
+tool turns and separately schema-constrained roles/reviews, a fixed provider
+origin, an explicit GPT-OSS model allowlist, private key-file handling and no
+fallback. Hosted provenance records the provider/model selection rather than
+pretending a remote weights checksum exists. Re-verification remains
+model-free and credential-free.
+
+The [cloud CLI smoke](https://github.com/suhasaitham22/Oryveta/actions/runs/48632303834)
+passed on a GitHub-hosted Ubuntu runner at candidate `1d8518d`:
+
+- A Groq repair request with no credential failed explicitly with
+  `model_credentials` and exported no candidate.
+- A Groq-configured model-free re-verification ran the seven protected checks
+  in real Linux containers, returned `needs_review`, recorded **zero model
+  calls/tokens**, and refused an out-of-scope candidate with `candidate_scope`.
+- This was real CLI/container execution, **not** a live Groq response or an
+  enabled production factory. No model, database, sandbox, build or test was
+  executed on the Mac for this change.
+
+The first full cloud test matrix exposed two stale CLI test-construction seams
+after the provider-factory cutover; those were migrated without weakening the
+interruption or verification assertions. At candidate `af19577`, the
+[cloud CI matrix](https://github.com/suhasaitham22/Oryveta/actions/runs/48634107174)
+passed Python 3.11, 3.12 and 3.13; the Python 3.12 run reported **1,205 passed**
+and **88.07% branch-inclusive coverage** against the unchanged 84% floor.
+[Real Supabase/browser integration](https://github.com/suhasaitham22/Oryveta/actions/runs/48634107144)
+and the [cloud CLI safety smoke](https://github.com/suhasaitham22/Oryveta/actions/runs/48634107394)
+also passed. These are source/contract checks, not live-provider inference.
+Source review also corrected translated-message token reservations and made
+provider credential/quota failures terminal in the re-applicable Evolve SQL
+migration; the new SQL regression checks actual queue transitions.
+
+The manual cloud Evolve canary requires a separately verified Free Groq
+credential. Its skipped state on ordinary PR checks is **not** successful
+inference. The latest bounded headless enrollment attempt for Railway and Groq
+still reached GitHub sign-in, with no account/key handoff. Provider credentials,
+actual Free-plan eligibility, Railway sandbox isolation, production schema and
+worker registration remain activation gates. No production migration, worker
+provisioning or execution enablement was performed by this source change.
+
+Earlier local results below are historical evidence only. The assistant-managed
+Mac model service, readiness API/worker and dedicated sandbox VM have been
+stopped; they are not a fallback for missing cloud capacity.
 
 ## No-new-provider-spend AI qualification — 2026-12-08
 

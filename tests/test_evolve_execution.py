@@ -210,7 +210,7 @@ class LocalOllama:
         self.chats: list[dict] = []
         self.transport = httpx.MockTransport(self._handle)
 
-    def model(self, spec):
+    def model(self, spec, **_options):
         """The seam `execute` constructs its pinned model through."""
         return LocalToolModel(spec, transport=self.transport)
 
@@ -352,7 +352,7 @@ def sprawling(turn, payload):
 def boundary(monkeypatch):
     """Install one in-process pinned boundary for whatever the child constructs."""
     def install(ollama):
-        monkeypatch.setattr(child, "LocalToolModel", ollama.model)
+        monkeypatch.setattr(child, "build_model", ollama.model)
         return ollama
 
     return install

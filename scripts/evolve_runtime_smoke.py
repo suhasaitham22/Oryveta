@@ -1,8 +1,17 @@
-"""Real local Auth/PostgREST/Storage, Ollama, Docker and optional browser Evolve smoke.
+"""Real local Auth/PostgREST/Storage, pinned inference, Docker and browser Evolve smoke.
 
 The change is an explicitly requested extension to public Click, not an upstream
-bug claim or a benchmark. No upstream repository is modified. All model calls
-use the operator-pinned local model; all code checks use the existing sandbox.
+bug claim or a benchmark. No upstream repository is modified. Every model call
+uses the one provider the operator pinned -- a digest-pinned local Ollama model
+with ``--provider ollama`` (the default) or a reviewed hosted model with
+``--provider groq`` -- and there is no fallback between them. All code checks
+use the existing local sandbox either way.
+
+A hosted run forwards one environment reference to the supervised worker: the
+path named by ``ORYVETA_GROQ_API_KEY_FILE``. No secret value is read, printed,
+written into the operator specification, or stored in any artifact this script
+produces.
+
 This script refuses production Supabase endpoints and requires a new private
 output directory. Source, credentials and model evidence must not be published.
 """
@@ -23,6 +32,7 @@ from urllib.parse import urlsplit
 import uuid
 
 import factory_runtime_smoke as base
+import smoke_coding
 
 REPOSITORY = "https://github.com/pallets/click"
 GOAL = (
@@ -36,7 +46,8 @@ STAGES = ["requirements", "plan", "implementation", "verification", "audit",
           "learning", "learning_review"]
 
 
-def specification(model: str, digest: str, image: str, docker_context: str) -> dict:
+def specification(provider: str, model: str, digest: str | None, image: str,
+                  docker_context: str) -> dict:
     def check(name, expression, expected, kind):
         return {"name": name, "kind": kind, "argv": ["python", "-c",
             "import sys,json,array; sys.path.insert(0,'src'); "
@@ -45,8 +56,8 @@ def specification(model: str, digest: str, image: str, docker_context: str) -> d
 
     return {
         "schema_version": 1,
-        "model": {"name": model, "digest": digest, "context_tokens": 32768,
-                  "output_tokens": 2048},
+        "model": smoke_coding.model_section(provider, model, digest, context_tokens=32768,
+                                            output_tokens=2048),
         "runner": {"image": image, "docker_context": docker_context,
                    "timeout_seconds": 30, "memory_mb": 512},
         "limits": {"turns": 40, "tool_calls": 80, "total_tokens": 400000,
@@ -79,10 +90,16 @@ def items(client, table, **params):
     return base.ok(client.get(f"/rest/v1/{table}", params=params))
 
 
-def start_worker(credentials, project_id, config, root, log, lease_seconds):
+def start_worker(credentials, project_id, config, root, log, lease_seconds, provider="ollama"):
     environment = base.worker_environment(root)
     environment["PATH"] = os.environ.get("PATH", "/usr/bin:/bin")
-    environment["OLLAMA_NO_CLOUD"] = "1"
+    if provider == "ollama":
+        environment["OLLAMA_NO_CLOUD"] = "1"
+    else:
+        # The one reference a hosted run needs, forwarded as a path. The secret
+        # itself is never read here and never reaches an artifact or a log.
+        environment[smoke_coding.GROQ_KEY_FILE_ENV] = \
+            os.environ[smoke_coding.GROQ_KEY_FILE_ENV]
     if os.environ.get("DOCKER_CONFIG"):
         environment["DOCKER_CONFIG"] = os.environ["DOCKER_CONFIG"]
     command = [sys.executable, "-m", "oryveta_engine.factory_service",
@@ -137,13 +154,17 @@ def exercise(connection, args, home):
     service_key = connection.get("SERVICE_ROLE_KEY") or connection["SECRET_KEY"]
     secrets.add("fixture administrative key", service_key)
     config = home / "operator.json"
-    config.write_text(json.dumps(specification(args.model, args.model_digest,
-                                              args.image, args.docker_context)))
+    config.write_text(json.dumps(specification(args.provider, args.model, args.model_digest,
+                                               args.image, args.docker_context)))
     config.chmod(0o600)
     if args.review_model:
+        # A separate reviewer stays on the same pinned provider: an independent
+        # review is not an excuse to reach a second provider, and there is no
+        # implicit local reviewer behind a hosted run.
         review_config = home / "reviewer.json"
         review_config.write_text(json.dumps(specification(
-            args.review_model, args.review_model_digest, args.image, args.docker_context)))
+            args.provider, args.review_model, args.review_model_digest, args.image,
+            args.docker_context)))
         review_config.chmod(0o600)
     credentials = home / "worker.json"
     suffix = uuid.uuid4().hex[:12]
@@ -216,7 +237,7 @@ def exercise(connection, args, home):
 
             log = home / "worker-first.log"
             process, handle = start_worker(credentials, project["id"], config, home, log,
-                                           30 if args.crash_restart else 300)
+                                           30 if args.crash_restart else 300, args.provider)
             processes.append(process)
             resources.callback(handle.close)
             if args.crash_restart:
@@ -229,7 +250,8 @@ def exercise(connection, args, home):
                 base.wait_until("real lease expiry", 120,
                                 lambda: base.expired(base.newest_run(owner, work_id)["lease_expires_at"]))
                 log = home / "worker-restarted.log"
-                process, handle = start_worker(credentials, project["id"], config, home, log, 300)
+                process, handle = start_worker(credentials, project["id"], config, home, log, 300,
+                                               args.provider)
                 processes.append(process)
                 resources.callback(handle.close)
                 print("PASS killed controller and child termination; restarting from pinned inputs", flush=True)
@@ -323,7 +345,7 @@ def exercise(connection, args, home):
                         **submit, "p_idempotency_key": action + "-" + suffix}))
                     live_log = home / f"worker-{action}.log"
                     live_process, live_handle = start_worker(
-                        credentials, project["id"], config, home, live_log, 60)
+                        credentials, project["id"], config, home, live_log, 60, args.provider)
                     processes.append(live_process)
                     resources.callback(live_handle.close)
                     live_run = wait_for_stage(owner, interrupted_item["id"], "requirements",
@@ -379,6 +401,10 @@ def exercise(connection, args, home):
                 "candidate_sha256": candidate["sha256"], "stages": STAGES,
                 "verification_checks": len(verification["checks"]),
                 "lesson_candidates": len(lessons), "crash_restart": args.crash_restart,
+                # The provider the operator pinned, and the model it named. No
+                # credential or credential path is recorded.
+                "provider": args.provider, "model": args.model,
+                "review_model": args.review_model,
                 "browser": bool(context), "published": False}, indent=2))
         finally:
             for process in processes:
@@ -410,17 +436,28 @@ def main():
     parser.add_argument("--connections", required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--model", required=True)
-    parser.add_argument("--model-digest", required=True)
-    parser.add_argument("--review-model", help="Optional separately pinned local reviewer")
-    parser.add_argument("--review-model-digest")
+    smoke_coding.add_provider_arguments(parser)
+    parser.add_argument("--review-model",
+                        help="Optional separately pinned reviewer on the same provider")
+    parser.add_argument("--review-model-digest",
+                        help="SHA-256 of the installed reviewer weights; ollama only")
     parser.add_argument("--image", required=True)
     parser.add_argument("--docker-context", default="default")
     parser.add_argument("--ui-origin", help="Already built local Studio server; never a production origin")
     parser.add_argument("--crash-restart", action="store_true")
     parser.add_argument("--skip-sql", action="store_true")
     args = parser.parse_args()
-    if bool(args.review_model) != bool(args.review_model_digest):
-        parser.error("--review-model and --review-model-digest must be supplied together")
+    smoke_coding.resolve_provider(parser, args)
+    if args.provider == "ollama":
+        if bool(args.review_model) != bool(args.review_model_digest):
+            parser.error("--review-model and --review-model-digest must be supplied together")
+    else:
+        if args.review_model_digest:
+            parser.error("--review-model-digest is not accepted for the groq provider: a hosted "
+                         "provider publishes no verifiable model weight digest")
+        if not os.environ.get(smoke_coding.GROQ_KEY_FILE_ENV):
+            parser.error(f"the groq provider requires {smoke_coding.GROQ_KEY_FILE_ENV} to name "
+                         "an operator-private credential file")
     payload = json.loads(Path(args.connections).read_text())
     connection = payload.get("env", payload)
     for key in ("API_URL", "DB_URL"):

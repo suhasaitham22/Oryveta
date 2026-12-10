@@ -2888,11 +2888,9 @@ revoke all on function public.record_evolve_failure_report(uuid,uuid,jsonb)
 grant execute on function public.record_evolve_failure_report(uuid,uuid,jsonb)
   to authenticated;
 
--- Records a failed attempt behind the same fence. A rejected review, a failed
--- or unreproduced verification, an invalid baseline, an empty change set and a
--- rejected process audit are judgements, not infrastructure faults: they end
--- the work item terminally instead of consuming another attempt. Any other
--- bounded code keeps the existing retry budget.
+-- Records a failed attempt behind the same fence. Work verdicts and provider
+-- credential/quota refusals end the work item terminally instead of consuming
+-- another attempt. Transient infrastructure failures keep the retry budget.
 --
 -- The UPDATE below does not touch result, so a failure report this attempt
 -- recorded through public.record_evolve_failure_report survives the failure it
@@ -2917,7 +2915,8 @@ begin
     raise exception 'error code must be 3-48 characters of a-z 0-9 _';
   end if;
   v_terminal := v_code in ('review_rejected','verification_failed','invalid_baseline',
-                           'not_reproduced','no_change','process_rejected');
+                           'not_reproduced','no_change','process_rejected',
+                           'model_credentials','model_quota');
   select r.work_item_id, r.worker_user_id into v_item_id, v_run_owner
     from public.factory_runs r where r.id = p_run_id;
   if v_item_id is null or v_run_owner <> v_actor then

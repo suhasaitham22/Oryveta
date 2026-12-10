@@ -22,10 +22,18 @@ Failure codes (``CodingError``; messages never carry upstream bodies or secrets)
 * ``provider_contract`` malformed, oversized, truncated or unaccountable reply.
 * ``model_timeout``     the bounded deadline, verification included, expired.
 
-There is no second provider, no retry, no automatic model pull and no network
-egress beyond the validated loopback origin. Thinking is disabled on every
-request and a reply that still carries hidden thinking text is refused rather
-than stripped, so no hidden text can reach a reply or an operator record.
+This adapter is the local provider only. It never falls back to a hosted
+provider and a hosted configuration never reaches it: the operator's provider
+tag selects exactly one adapter through ``cloud_model.build_model``. There is
+no retry, no automatic model pull and no network egress beyond the validated
+loopback origin. Thinking is disabled on every request and a reply that still
+carries hidden thinking text is refused rather than stripped, so no hidden text
+can reach a reply or an operator record.
+
+The native message and tool shapes validated here are the controller's own
+internal conversation format, shared by every provider adapter, so
+``validate_native_messages`` and ``validate_offered_tools`` are the one
+definition of what a turn may contain.
 """
 from __future__ import annotations
 
@@ -37,7 +45,8 @@ from typing import Any
 import httpx
 
 from .coding_contract import (
-    CodingError, ModelReply, ModelSpec, ToolCall, canonical_json, strict_json,
+    LOCAL_PROVIDER, PROVIDER_LABELS, WEIGHTS_IDENTITY, CodingError, ModelIdentity, ModelReply,
+    ModelSpec, ToolCall, canonical_json, strict_json,
 )
 from .model_runtime import MAX_PROVIDER_RESPONSE_BYTES, validate_local_ollama_url
 
@@ -119,8 +128,12 @@ def _request_tool_calls(value: object, message: str) -> None:
             raise CodingError("invalid_request", message)
 
 
-def _validate_messages(messages: object) -> list[dict[str, Any]]:
-    """Accept only the native Ollama role conventions used by the repair loop."""
+def validate_native_messages(messages: object) -> list[dict[str, Any]]:
+    """Accept only the native role conventions this controller's loop produces.
+
+    Shared by every provider adapter: the internal conversation format is this
+    one, and a provider adapter translates it rather than accepting its own.
+    """
     if not isinstance(messages, list) or not 1 <= len(messages) <= MAX_MESSAGES:
         raise CodingError("invalid_request", "a turn needs 1 to 256 native chat messages")
     for message in messages:
@@ -148,7 +161,7 @@ def _validate_messages(messages: object) -> list[dict[str, Any]]:
     return messages
 
 
-def _validate_tools(tools: object) -> frozenset[str]:
+def validate_offered_tools(tools: object) -> frozenset[str]:
     """Return the offered tool names; the model may only call one of these."""
     if not isinstance(tools, list) or len(tools) > MAX_TOOLS:
         raise CodingError("invalid_request", "a turn offers at most 16 native function tools")
@@ -209,6 +222,9 @@ class LocalToolModel:
     the endpoint policy, digest pinning and reply contract still apply.
     """
 
+    provider = LOCAL_PROVIDER
+    provider_label = PROVIDER_LABELS[LOCAL_PROVIDER]
+
     def __init__(self, spec: ModelSpec, *, transport: httpx.AsyncBaseTransport | None = None):
         if not isinstance(spec, ModelSpec):
             raise CodingError("invalid_config", "a validated operator model spec is required")
@@ -230,6 +246,10 @@ class LocalToolModel:
                 "the model endpoint must be an approved local Ollama origin") from None
         self.spec = spec
         self.digest = digest
+        # A local weight digest, named as such. Every record that carries a
+        # model SHA takes it from here rather than from a bare attribute whose
+        # meaning would depend on which provider happened to be configured.
+        self.identity = ModelIdentity(LOCAL_PROVIDER, WEIGHTS_IDENTITY, digest, spec.name)
         self._endpoint = endpoint
         self._transport = transport
 
@@ -237,8 +257,10 @@ class LocalToolModel:
     async def verify(self) -> dict[str, Any]:
         """Confirm one substantive local installation of the pinned model.
 
-        Returns the observed name, normalized digest and advertised capabilities.
-        The controller calls this before a loop; ``turn`` re-checks the digest.
+        Returns the tagged observed identity -- provider, what its SHA means,
+        the model name, the normalized weight digest -- and the advertised
+        capabilities. The controller calls this before a loop; ``turn``
+        re-checks the digest.
         """
         async def probe() -> dict[str, Any]:
             async with self._client(VERIFY_TIMEOUT_SECONDS) as client:
@@ -246,7 +268,8 @@ class LocalToolModel:
                 body = await self._request(client, "POST", "/api/show",
                                            {"model": self.spec.name})
                 _reject_remote(body)
-                return {"name": entry["name"], "digest": entry["digest"],
+                return {"provider": LOCAL_PROVIDER, "identity_kind": WEIGHTS_IDENTITY,
+                        "name": entry["name"], "identity_sha256": entry["digest"],
                         "capabilities": _capabilities(body)}
 
         try:
@@ -264,8 +287,8 @@ class LocalToolModel:
         before and after the call, so a replaced model fails the turn instead of
         being silently accepted.
         """
-        messages = _validate_messages(messages)
-        tool_names = _validate_tools(tools)
+        messages = validate_native_messages(messages)
+        tool_names = validate_offered_tools(tools)
         if output_schema is not None and (
             not isinstance(output_schema, dict) or output_schema.get("type") != "object" or tools
         ):

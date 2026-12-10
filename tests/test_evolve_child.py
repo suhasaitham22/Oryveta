@@ -23,7 +23,10 @@ from oryveta_engine.evolve_contract import (  # noqa: E402
 )
 
 GOAL = "Extend make_str to accept a memoryview while preserving existing behavior."
-OBSERVED = {"name": "qwen3:8b", "digest": "a" * 64}
+# The tagged observed identity a provider adapter reports: what the SHA is
+# evidence of travels with it, and the stored field name is the SQL contract's.
+OBSERVED = {"provider": "ollama", "identity_kind": "local_weights_sha256",
+            "name": "qwen3:8b", "identity_sha256": "a" * 64}
 LESSON = {"summary": "A buffer decode needs its own regression check.",
           "applicability": "memoryview inputs to make_str",
           "evidence_ids": ["failure:review_rejected", "stage:requirements"],
@@ -148,7 +151,7 @@ def test_the_reported_reviewer_is_the_identity_the_controller_observed(monkeypat
     result = run(state)
     # A role cannot name the model that answered; the observed identity does.
     assert result["reviewer_model"] == OBSERVED["name"]
-    assert result["reviewer_digest"] == OBSERVED["digest"]
+    assert result["reviewer_digest"] == OBSERVED["identity_sha256"]
     assert result["decisions"][0]["verdict"] == "reject"
 
 

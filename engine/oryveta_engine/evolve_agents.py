@@ -1,15 +1,22 @@
-"""Genuine Pydantic AI roles driven by the existing digest-pinned local model.
+"""Genuine Pydantic AI roles driven by the project's own pinned model boundary.
 
 Every role in this module is a real `pydantic_ai.Agent` whose model is a custom
-`pydantic_ai.models.Model` adapter around `LocalToolModel`. The adapter exists so
-that the framework gains structured-output typing and retry handling while the
-project's own boundary keeps every authority it already had:
+`pydantic_ai.models.Model` adapter around one of this project's provider
+adapters -- the digest-pinned local `LocalToolModel` or the binding-pinned
+hosted `GroqToolModel`. The adapter exists so that the framework gains
+structured-output typing and retry handling while the project's own boundary
+keeps every authority it already had:
 
-* exactly one operator-approved loopback Ollama origin, no provider fallback and
-  no cloud-backed model, enforced by `LocalToolModel`, not by a profile flag;
-* the pinned digest re-checked immediately before and after each provider call;
-* bounded, fully accounted replies, with provider-reported token usage validated
-  against the admission reservation rather than trusted;
+* exactly one operator-pinned provider per run, with no fallback in either
+  direction, enforced by the provider adapters and the operator's own
+  configuration tag rather than by a profile flag;
+* for a local model, the pinned weight digest re-checked immediately before and
+  after each provider call; for a hosted model, the answering model id checked
+  against the selection on every reply, because a hosted provider publishes no
+  weight digest to re-check and this module does not pretend otherwise;
+* bounded, fully accounted replies, with provider-reported token usage
+  validated against the admission reservation rather than trusted, including
+  the reasoning a hosted model charges but does not return;
 * one shared ledger so the aggregate of every role, every review and every
   rework turn is bounded, instead of each review carrying its own fresh budget.
 
@@ -27,6 +34,12 @@ reviewer's private conversation.
 Operator-protected expected check outputs are never placed in any prompt built
 here. Observed check text is reduced to names and outcomes before a reviewer
 sees it, because a passing check's output is the expected output.
+
+The role answer is requested as one strict JSON-Schema object. The schema is
+not rewritten here: Pydantic AI's own strict-mode transformer projects the
+role's Pydantic schema onto the provider's supported subset, the provider
+adapter refuses a wire schema that is not actually closed and fully required,
+and the role's Pydantic model still validates the value that comes back.
 """
 from __future__ import annotations
 
@@ -42,19 +55,24 @@ from pydantic_ai.messages import (
     UserPromptPart,
 )
 from pydantic_ai.models import Model, ModelRequestParameters
+from pydantic_ai.profiles.openai import OpenAIJsonSchemaTransformer
 from pydantic_ai.settings import ModelSettings
 from pydantic_ai.usage import RequestUsage
 
-from .coding_contract import CodingError, ModelReply, ModelSpec, canonical_json
-from .coding_model import LocalToolModel, prompt_bound
+from .cloud_model import GroqToolModel, model_prompt_bound
+from .coding_contract import (
+    GROQ_ORIGIN, GROQ_PROVIDER, LOCAL_PROVIDER, CodingError, GroqModelSpec, ModelIdentity,
+    ModelReply, ModelSpec, canonical_json,
+)
+from .coding_model import LocalToolModel
 from .evolve_contract import (
     AuditProposal, LearningProposal, LearningReviewProposal, PlanProposal, RequirementsProposal,
     ReviewProposal, SummaryProposal,
 )
 
-# This adapter's `system` value. It is not a hosted provider name: it states
-# that the answer came from the project's own local boundary.
-LOCAL_SYSTEM = "oryveta-local-ollama"
+# Every provider adapter a role may be driven by. There is no third option and
+# no duck typing: an object that is not one of these is refused.
+PROVIDER_MODELS = (LocalToolModel, GroqToolModel)
 # Longest one role turn may take, further narrowed by the remaining stage time.
 MAX_ROLE_SECONDS = 300.0
 # Structured-output retries per role call. Bounded, and every retry is charged
@@ -114,7 +132,7 @@ class RoleBudget:
 
 
 class LedgerModel:
-    """`LocalToolModel` with every turn charged to the shared token ledger.
+    """A pinned provider adapter with every turn charged to the shared ledger.
 
     The existing repair loop accepts an injected model with exactly this
     surface, so passing one of these makes the bounded code-editing turns share
@@ -122,18 +140,32 @@ class LedgerModel:
 
     `role_call=False` keeps those turns off the role-call ceiling, which exists
     for the roles and reviews the operator configuration does not already bound.
+
+    It wraps whichever provider the operator pinned and selects none of its
+    own: the identity, the origin policy and the reply contract stay the
+    adapter's.
     """
 
-    def __init__(self, model: LocalToolModel, budget: RoleBudget, *, role: str = "executor",
-                 role_call: bool = True):
+    def __init__(self, model: LocalToolModel | GroqToolModel, budget: RoleBudget, *,
+                 role: str = "executor", role_call: bool = True):
+        if not isinstance(model, PROVIDER_MODELS):
+            raise CodingError("invalid_config", "a pinned provider model is required")
         self.model = model
         self.budget = budget
         self.role = role
         self.role_call = role_call
 
     @property
-    def spec(self) -> ModelSpec:
+    def spec(self) -> ModelSpec | GroqModelSpec:
         return self.model.spec
+
+    @property
+    def identity(self) -> ModelIdentity:
+        return self.model.identity
+
+    @property
+    def provider_label(self) -> str:
+        return self.model.provider_label
 
     async def verify(self) -> dict[str, Any]:
         return await self.model.verify()
@@ -141,7 +173,7 @@ class LedgerModel:
     async def turn(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]], *,
                    max_output_tokens: int, timeout_seconds: float,
                    output_schema: dict[str, Any] | None = None) -> ModelReply:
-        self.budget.reserve(prompt_bound(messages, tools, output_schema=output_schema)
+        self.budget.reserve(model_prompt_bound(self.spec, messages, tools, output_schema=output_schema)
                             + max_output_tokens, self.role, role_call=self.role_call)
         options = {"output_schema": output_schema} if output_schema is not None else {}
         reply = await self.model.turn(messages, tools, max_output_tokens=max_output_tokens,
@@ -153,7 +185,7 @@ class LedgerModel:
 
 
 def native_messages(messages: list[ModelMessage]) -> list[dict[str, Any]]:
-    """Translate a prepared Pydantic AI history into native Ollama messages.
+    """Translate a prepared Pydantic AI history into this project's native form.
 
     Only the parts this boundary can represent are accepted. A part it cannot
     send is refused rather than dropped, so the model is never asked to answer a
@@ -168,14 +200,14 @@ def native_messages(messages: list[ModelMessage]) -> list[dict[str, Any]]:
                 elif isinstance(part, UserPromptPart):
                     if not isinstance(part.content, str):
                         raise CodingError("provider_contract",
-                                          "this local boundary accepts only text prompts")
+                                          "this boundary accepts only text prompts")
                     native.append({"role": "user", "content": part.content})
                 elif isinstance(part, RetryPromptPart) and part.tool_name is None:
                     native.append({"role": "user", "content": part.model_response()})
                 else:
                     raise CodingError(
                         "provider_contract",
-                        f"this local boundary cannot carry a {part.part_kind} part")
+                        f"this boundary cannot carry a {part.part_kind} part")
         elif isinstance(message, ModelResponse):
             if not message.parts or any(not isinstance(part, TextPart) for part in message.parts):
                 raise CodingError("provider_contract", "structured roles accept text, not thinking or tool parts")
@@ -187,51 +219,73 @@ def native_messages(messages: list[ModelMessage]) -> list[dict[str, Any]]:
 
 
 
-class LocalRoleModel(Model):
-    """A Pydantic AI model backed by the project's pinned local boundary.
+class RoleModel(Model):
+    """A Pydantic AI model backed by whichever provider the operator pinned.
+
+    One adapter serves both providers because a role's contract is the same in
+    each: one request, one typed record, no tools, one shared ledger. What
+    differs is declared rather than guessed -- the profile, the reported
+    adapter identity, the disclosed origin and whether the wire schema needs
+    the library's strict-mode projection.
 
     Streaming is deliberately not implemented: a streamed reply cannot be
-    accounted for or digest-checked as one bounded unit, and the base class
+    accounted for or identity-checked as one bounded unit, and the base class
     already refuses a streaming request on an adapter that does not offer it.
     """
 
-    def __init__(self, model: LocalToolModel | LedgerModel, budget: RoleBudget, *, role: str,
-                 timeout_seconds: float):
-        local = model.model if isinstance(model, LedgerModel) else model
-        if not isinstance(local, LocalToolModel):
-            raise CodingError("invalid_config", "a pinned local tool model is required")
+    def __init__(self, model: LocalToolModel | GroqToolModel | LedgerModel, budget: RoleBudget,
+                 *, role: str, timeout_seconds: float):
+        provider_model = model.model if isinstance(model, LedgerModel) else model
+        if not isinstance(provider_model, PROVIDER_MODELS):
+            raise CodingError("invalid_config", "a pinned provider model is required")
         if (type(timeout_seconds) not in {int, float} or not math.isfinite(timeout_seconds)
                 or timeout_seconds < 1):
             raise CodingError("invalid_request", "a role deadline must be at least one second")
+        hosted = provider_model.provider == GROQ_PROVIDER
         super().__init__(profile={
-            # Read-only roles use the local server's schema-constrained JSON.
-            # They have no callable tools; Pydantic validates the returned value.
+            # Read-only roles answer in schema-constrained JSON. They have no
+            # callable tools; Pydantic validates the returned value.
             "supports_tools": False,
             "supports_json_schema_output": True,
             "supports_json_object_output": True,
             "default_structured_output_mode": "native",
             "native_output_requires_schema_in_instructions": True,
             "supports_inline_system_prompts": True,
-            "context_window": local.spec.context_tokens,
+            "context_window": provider_model.spec.context_tokens,
+            # The hosted provider's constrained decoding only guarantees the
+            # answer when every object is closed and every property required.
+            # That projection is the library's, not this project's: inventing a
+            # weaker schema here is exactly what must not happen.
+            "json_schema_transformer": OpenAIJsonSchemaTransformer if hosted else None,
         })
-        self._local = local
-        self._ledger = LedgerModel(local, budget, role=role) if not isinstance(
-            model, LedgerModel) else model
+        self._model = provider_model
+        self._ledger = model if isinstance(model, LedgerModel) else LedgerModel(
+            provider_model, budget, role=role)
         self._role = role
         self._timeout = min(float(timeout_seconds), MAX_ROLE_SECONDS)
 
     @property
     def model_name(self) -> str:
-        return self._local.spec.name
+        return self._model.spec.name
 
     @property
     def system(self) -> str:
-        return LOCAL_SYSTEM
+        """Which of this project's boundaries answered, local or remote.
+
+        Not a hosted vendor's product name: it names the adapter, and it says
+        plainly when a run left this host for inference.
+        """
+        return self._model.provider_label
 
     @property
     def base_url(self) -> str | None:
-        """Not disclosed: a worker's local origin is not a project-visible fact."""
-        return None
+        """The remote origin, or nothing for a local worker.
+
+        A worker's loopback origin is not a project-visible fact, but a fixed
+        public origin that a run actually sent prompts to is, so remote
+        inference is stated rather than left implicit.
+        """
+        return None if self._model.provider == LOCAL_PROVIDER else GROQ_ORIGIN
 
     async def request(self, messages: list[ModelMessage], model_settings: ModelSettings | None,
                       model_request_parameters: ModelRequestParameters) -> ModelResponse:
@@ -247,24 +301,28 @@ class LocalRoleModel(Model):
             else:
                 native.insert(0, {"role": "system", "content": instruction_text})
         if parameters.output_object is None or parameters.function_tools or parameters.output_tools:
-            raise CodingError("invalid_request", "a read-only role requires native structured output")
+            raise CodingError("invalid_request",
+                              "a read-only role requires native structured output")
         schema = parameters.output_object.json_schema
+        spec = self._model.spec
         budget = self._ledger.budget
-        reservation = prompt_bound(native, [], output_schema=schema) + self._local.spec.output_tokens
-        if reservation > self._local.spec.context_tokens:
+        reservation = model_prompt_bound(spec, native, [], output_schema=schema) + spec.output_tokens
+        if reservation > spec.context_tokens:
             raise CodingError("context_budget",
                               f"the {self._role} role context exceeds the configured model window")
         reply = await self._ledger.turn(native, [], output_schema=schema,
-                                        max_output_tokens=self._local.spec.output_tokens,
+                                        max_output_tokens=spec.output_tokens,
                                         timeout_seconds=self._timeout)
         if not reply.content.strip() or reply.calls:
-            raise CodingError("provider_contract", "the local model returned no structured text")
+            raise CodingError("provider_contract", "the model returned no structured text")
         return ModelResponse(
             parts=[TextPart(reply.content)],
             usage=RequestUsage(input_tokens=reply.input_tokens, output_tokens=reply.output_tokens),
-            model_name=self.model_name, provider_name=LOCAL_SYSTEM,
+            model_name=self.model_name, provider_name=self._model.provider_label,
             finish_reason="stop",
-            provider_details={"role": self._role, "tokens_spent": budget.tokens_spent},
+            provider_details={"role": self._role, "provider": self._model.provider,
+                              "identity_kind": self._model.identity.kind,
+                              "tokens_spent": budget.tokens_spent},
         )
 
 
@@ -384,18 +442,23 @@ def _render(sections: list[tuple[str, Any]]) -> str:
     return "\n\n".join(parts)
 
 
-async def role_call(model: LocalToolModel | LedgerModel, budget: RoleBudget, *, role: str,
-                    policy: str, sections: list[tuple[str, Any]], output_type: type[Output],
-                    timeout_seconds: float) -> Output:
+async def role_call(model: LocalToolModel | GroqToolModel | LedgerModel, budget: RoleBudget, *,
+                    role: str, policy: str, sections: list[tuple[str, Any]],
+                    output_type: type[Output], timeout_seconds: float) -> Output:
     """Run one fresh, independently contexted typed role call.
 
     A new agent and an empty history each time: no role inherits another role's
     conversation, and a reviewer cannot be steered by the author it reviews.
+
+    `strict=True` is asked for unconditionally. On the hosted provider it is
+    what makes constrained decoding guarantee the shape; on the local provider
+    nothing consumes it, so one request path serves both without a per-provider
+    branch here.
     """
     agent: Agent[None, Output] = Agent(
-        model=LocalRoleModel(model, budget, role=role, timeout_seconds=timeout_seconds),
-        output_type=NativeOutput(output_type), system_prompt=policy, retries=ROLE_RETRIES,
-        name=f"evolve-{role}")
+        model=RoleModel(model, budget, role=role, timeout_seconds=timeout_seconds),
+        output_type=NativeOutput(output_type, strict=True), system_prompt=policy,
+        retries=ROLE_RETRIES, name=f"evolve-{role}")
     try:
         result = await agent.run(_render(sections))
     except CodingError:

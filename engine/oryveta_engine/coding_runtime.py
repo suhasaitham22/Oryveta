@@ -1,10 +1,17 @@
-"""Local model-driven repair, and model-free re-verification of a candidate.
+"""Model-driven repair, and model-free re-verification of a candidate.
 
 This CLI does not publish changes, resume interrupted runs, learn from outcomes,
 or connect to hosted project queues. A passing receipt covers only the declared
 behavioral contracts, not general correctness or production isolation.
 Re-verification runs the operator's own contracts against a supplied candidate
-archive without any inference; it never approves, applies or attests anything.
+archive without any inference; it never approves, applies or attests anything,
+and it constructs no model client at all, so it needs no provider credential
+even when the operator's configuration pins a hosted model.
+
+Which provider a repair uses is the operator configuration's own tag, resolved
+once through ``build_model``. Checks always execute in the operator's local
+containers: remote inference changes where a suggestion comes from and nothing
+about where code runs or who approves it.
 """
 from __future__ import annotations
 
@@ -24,9 +31,9 @@ from dataclasses import asdict
 from hashlib import sha256
 from pathlib import Path
 
+from .cloud_model import build_model, model_prompt_bound
 from .coding_config import load_spec
 from .coding_contract import CodingError, FactorySpec, canonical_json, strict_json
-from .coding_model import LocalToolModel, prompt_bound
 from .coding_sandbox import DockerRunner
 from .coding_tools import SourceTools, TOOL_SCHEMAS, source_patch
 from .repositories import MAX_ARCHIVE, InvalidRepository, create_archive, snapshot_zip
@@ -59,8 +66,9 @@ REFUSED_CODES = frozenset({"invalid_source", "invalid_candidate", "candidate_inv
 
 def implementation_identity() -> dict:
     root = Path(__file__).parent
-    names = ("coding_contract.py", "coding_config.py", "coding_model.py", "coding_sandbox.py",
-             "coding_tools.py", "coding_runtime.py", "model_runtime.py", "repositories.py")
+    names = ("cloud_model.py", "coding_contract.py", "coding_config.py", "coding_model.py",
+             "coding_sandbox.py", "coding_tools.py", "coding_runtime.py", "model_runtime.py",
+             "repositories.py")
     files = {name: sha256((root / name).read_bytes()).hexdigest() for name in names}
     return {"sha256": sha256(canonical_json(files).encode("utf-8")).hexdigest(),
             "files": files, "python": platform.python_version(), "platform": platform.system(),
@@ -225,7 +233,15 @@ def _open_run(goal: str, output: Path, run_root: Path) -> tuple[Path, Path]:
 
 
 def _new_receipt(spec: FactorySpec, goal: str, mode: str, run_id: str, output: Path) -> dict:
-    """Open the evidence directory, bound to every identity this run depends on."""
+    """Open the evidence directory, bound to every identity this run depends on.
+
+    The model section is the operator's own resolved specification, including
+    its provider tag, and ``model_identity`` states what the pinned SHA means
+    for that provider, so a reader is never left to infer whether a hash
+    describes installed weights or a remote binding. Neither carries a
+    credential or a credential path: the secret reference is environment-only
+    and is never serialized into evidence.
+    """
     checks = [asdict(check) for check in spec.development_checks + spec.acceptance_checks]
     receipt = {"schema_version": 1, "run_id": run_id, "mode": mode, "status": "incomplete",
                "phase": "initializing", "verification": "not_accepted",
@@ -234,6 +250,7 @@ def _new_receipt(spec: FactorySpec, goal: str, mode: str, run_id: str, output: P
                "verification_scope": "configured JSON contracts",
                "turns": 0, "tool_calls": 0, "model_calls": 0, "tokens_observed": 0,
                "unsettled_token_reservation": 0, "model": asdict(spec.model),
+               "model_identity": asdict(spec.model.identity()),
                "runner": asdict(spec.runner), "publication": "not_requested",
                "goal_sha256": sha256(goal.encode("utf-8")).hexdigest(),
                "implementation": implementation_identity()}
@@ -371,7 +388,7 @@ async def repair(spec: FactorySpec, source_zip: Path, goal: str, output: Path,
         receipt["source_tree_sha256"] = tree_digest(base)
         tools = SourceTools(candidate, spec.read_paths, spec.write_paths)
         runner = runner or DockerRunner(spec.runner)
-        model = model or LocalToolModel(spec.model)
+        model = model or build_model(spec.model)
         trace.event("run_started", run_id=run_id, mode="repair", goal=goal,
                     configuration_sha256=spec.digest, source_tree_sha256=receipt["source_tree_sha256"])
         checkpoint("runner_preflight")
@@ -396,7 +413,7 @@ async def repair(spec: FactorySpec, source_zip: Path, goal: str, output: Path,
         for turn in range(spec.limits.turns):
             if _remaining(deadline) < 1:
                 raise CodingError("wall_budget", "not enough time remains for another model turn")
-            reservation = prompt_bound(messages, TOOL_SCHEMAS) + spec.model.output_tokens
+            reservation = model_prompt_bound(spec.model, messages, TOOL_SCHEMAS) + spec.model.output_tokens
             if reservation > spec.model.context_tokens:
                 raise CodingError("context_budget", "conversation no longer fits the configured model context")
             if receipt["tokens_observed"] + reservation > spec.limits.total_tokens:

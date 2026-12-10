@@ -70,11 +70,11 @@ ARTIFACT_LIMITS: dict[str, int] = {
 }
 MAX_GOAL_BYTES = 4000
 
-# A review rejection or a failed controller-owned contract is a verdict about
-# this work item, not an infrastructure hiccup, so it is never retried.
+# Work verdicts are terminal. Provider credential/quota refusals also need
+# operator action or restored capacity, not an immediate duplicate attempt.
 NONRETRYABLE_CODES = frozenset({
     "review_rejected", "verification_failed", "invalid_baseline", "not_reproduced", "no_change",
-    "process_rejected",
+    "process_rejected", "model_credentials", "model_quota",
 })
 
 HEX64 = re.compile(r"[0-9a-f]{64}")
@@ -661,7 +661,15 @@ _RECEIPT_FIELDS: tuple[str, ...] = (
     "candidate_patch_sha256", "patch_sha256", "checks_passed", "changed_paths",
     "reproduced_failures", "error_code", "message", "model_summary",
 )
-_MODEL_FIELDS: tuple[str, ...] = ("name", "digest", "context_tokens", "output_tokens")
+# The pinned model's own section. `provider` and `digest` travel together so a
+# published identity is never read as a weight digest when it is not one: a
+# hosted spec carries no `digest` at all, and `_IDENTITY_FIELDS` states what
+# the SHA that *is* published means.
+_MODEL_FIELDS: tuple[str, ...] = ("provider", "name", "digest", "context_tokens",
+                                  "output_tokens")
+_IDENTITY_FIELDS: tuple[str, ...] = ("provider", "kind", "sha256", "name")
+_OBSERVED_FIELDS: tuple[str, ...] = ("provider", "identity_kind", "name", "identity_sha256",
+                                     "origin")
 _CHECK_OUTCOME_FIELDS: tuple[str, ...] = ("name", "kind", "passed", "exit_code", "json_valid",
                                           "duration_seconds")
 # Trace event kinds that may be published, each with its own projection below.
@@ -707,12 +715,19 @@ def sanitize_receipt(receipt: object) -> dict[str, Any]:
             safe[key] = value
     model = receipt.get("model")
     if isinstance(model, dict):
-        # Deliberately without the endpoint: a worker's local origin is not a
-        # project fact, and the pinned identity is the name and digest.
+        # Deliberately without a local endpoint: a worker's loopback origin is
+        # not a project fact. A hosted model's origin is published through the
+        # observed identity instead, because reaching a remote provider is a
+        # fact a project's reviewers are entitled to see.
         safe["model"] = {key: model[key] for key in _MODEL_FIELDS if key in model}
+    identity = receipt.get("model_identity")
+    if isinstance(identity, dict):
+        safe["model_identity"] = {key: identity[key] for key in _IDENTITY_FIELDS
+                                  if key in identity}
     observed = receipt.get("model_observed")
     if isinstance(observed, dict):
-        safe["model_observed"] = {key: observed[key] for key in ("name", "digest") if key in observed}
+        safe["model_observed"] = {key: observed[key] for key in _OBSERVED_FIELDS
+                                  if key in observed}
     runner = receipt.get("runner")
     if isinstance(runner, dict) and isinstance(runner.get("image"), str):
         safe["runner_image"] = _text(runner["image"], 80)

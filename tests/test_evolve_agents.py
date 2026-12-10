@@ -25,8 +25,7 @@ from pydantic_ai.output import OutputObjectDefinition  # noqa: E402
 from oryveta_engine.coding_contract import CodingError, ModelSpec, canonical_json  # noqa: E402
 from oryveta_engine.coding_model import LocalToolModel  # noqa: E402
 from oryveta_engine.evolve_agents import (  # noqa: E402
-    LedgerModel, LocalRoleModel, RoleBudget, RoleContext, native_messages,
-    role_call,
+    LedgerModel, RoleBudget, RoleContext, RoleModel, native_messages, role_call,
 )
 from oryveta_engine.evolve_contract import ReviewProposal  # noqa: E402
 
@@ -71,7 +70,7 @@ def parameters() -> ModelRequestParameters:
                                   output_mode="native")
 
 
-def request(model: LocalRoleModel, messages):
+def request(model: RoleModel, messages):
     return asyncio.run(model.request(messages, None, parameters()))
 
 
@@ -98,8 +97,8 @@ def test_a_prompt_this_boundary_cannot_send_is_refused_rather_than_dropped():
 
 
 def test_a_role_refuses_an_untyped_output_contract():
-    model = LocalRoleModel(local(chat("free text")), RoleBudget(tokens=64000, role_calls=2),
-                           role="learning", timeout_seconds=30)
+    model = RoleModel(local(chat("free text")), RoleBudget(tokens=64000, role_calls=2),
+                      role="learning", timeout_seconds=30)
     with pytest.raises(CodingError) as refused:
         asyncio.run(model.request([ModelRequest(parts=[UserPromptPart("Extract lessons.")])],
                                   None, ModelRequestParameters()))
@@ -107,8 +106,8 @@ def test_a_role_refuses_an_untyped_output_contract():
 
 
 def test_streaming_is_not_offered_because_a_stream_cannot_be_accounted_for():
-    model = LocalRoleModel(local(chat("done")), RoleBudget(tokens=64000, role_calls=2),
-                           role="audit", timeout_seconds=30)
+    model = RoleModel(local(chat("done")), RoleBudget(tokens=64000, role_calls=2),
+                      role="audit", timeout_seconds=30)
 
     async def stream():
         async with model.request_stream([], None, parameters()):
@@ -123,7 +122,7 @@ def test_streaming_is_not_offered_because_a_stream_cannot_be_accounted_for():
 
 def test_reviews_and_rework_draw_on_the_same_bounded_allowance():
     budget = RoleBudget(tokens=64000, role_calls=2)
-    model = LocalRoleModel(local(chat("done")), budget, role="review_audit", timeout_seconds=30)
+    model = RoleModel(local(chat("done")), budget, role="review_audit", timeout_seconds=30)
     messages = [ModelRequest(parts=[UserPromptPart("Review the audit.")])]
     request(model, messages)
     request(model, messages)
@@ -136,7 +135,7 @@ def test_reviews_and_rework_draw_on_the_same_bounded_allowance():
 
 def test_a_turn_the_remaining_tokens_cannot_fund_is_refused_before_it_runs():
     budget = RoleBudget(tokens=10, role_calls=4)
-    model = LocalRoleModel(local(chat("done")), budget, role="requirements", timeout_seconds=30)
+    model = RoleModel(local(chat("done")), budget, role="requirements", timeout_seconds=30)
     with pytest.raises(CodingError, match="remaining tokens"):
         request(model, [ModelRequest(parts=[UserPromptPart("Draft requirements.")])])
     assert budget.tokens_spent == 0
@@ -150,8 +149,8 @@ def test_the_editing_loop_is_charged_to_the_same_token_ledger_as_the_roles():
     assert reply.content == "summary"
     assert budget.tokens_spent == 160
     # A role call afterwards sees those tokens already spent.
-    model = LocalRoleModel(local(chat("done")), budget, role="implementation",
-                           timeout_seconds=30)
+    model = RoleModel(local(chat("done")), budget, role="implementation",
+                      timeout_seconds=30)
     request(model, [ModelRequest(parts=[UserPromptPart("Describe the change.")])])
     assert budget.tokens_spent == 320
 
@@ -167,8 +166,8 @@ def test_a_long_editing_loop_cannot_starve_the_reviews_of_their_call_ceiling():
         asyncio.run(ledger.turn([{"role": "user", "content": "Edit the file."}], [],
                                 max_output_tokens=256, timeout_seconds=30))
     assert budget.calls_spent == 0
-    model = LocalRoleModel(local(chat("done")), budget, role="review_implementation",
-                           timeout_seconds=30)
+    model = RoleModel(local(chat("done")), budget, role="review_implementation",
+                      timeout_seconds=30)
     request(model, [ModelRequest(parts=[UserPromptPart("Review the change.")])])
     assert budget.calls_spent == 1
 

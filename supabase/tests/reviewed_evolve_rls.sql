@@ -1063,6 +1063,49 @@ begin
 end
 $bypass$;
 
+-- Provider refusals must not burn the remaining attempt on the same missing
+-- credential or exhausted quota. Exercise the real persisted transitions.
+do $provider_refusals$
+declare
+  v_engineer uuid := '6b222222-2222-4222-8222-222222222222';
+  v_worker uuid := '6e555555-5555-4555-8555-555555555555';
+  v_project uuid := current_setting('oryveta.ev_p_one')::uuid;
+  v_code text;
+  v_item uuid;
+  v_claim record;
+  v_failed record;
+  n integer;
+begin
+  foreach v_code in array array['model_credentials', 'model_quota'] loop
+    perform set_config('request.jwt.claim.sub', v_engineer::text, true);
+    select t.id into v_item from public.submit_evolve_work(
+      v_project, 'Preserve the source behavior while the provider is unavailable.', null) t;
+    perform set_config('request.jwt.claim.sub', v_worker::text, true);
+    select * into v_claim from public.claim_evolve_work(v_project, 300) t;
+    if v_claim.work_item_id is distinct from v_item then
+      raise exception 'the provider refusal fixture was not claimed';
+    end if;
+    select * into v_failed from public.fail_evolve_run(
+      v_claim.run_id, v_claim.lease_token, v_code) t;
+    if v_failed.accepted is distinct from true
+       or v_failed.work_item_status is distinct from 'failed'
+       or v_failed.retry_scheduled is distinct from false then
+      raise exception 'provider refusal % scheduled another attempt', v_code;
+    end if;
+    select count(*) into n from public.work_items w
+      where w.id = v_item and w.status = 'failed' and w.error_code = v_code
+        and w.attempts = 1 and w.max_attempts = 2;
+    if n <> 1 then
+      raise exception 'provider refusal % did not preserve the terminal first attempt', v_code;
+    end if;
+    select count(*) into n from public.claim_evolve_work(v_project, 300) t;
+    if n <> 0 then
+      raise exception 'provider refusal % was handed out again', v_code;
+    end if;
+  end loop;
+end
+$provider_refusals$;
+
 -- ---------------------------------------------------------------------------
 -- 7. The operator configuration is pinned per work item, so a replacement
 --    worker cannot continue the same request under different trusted rules.

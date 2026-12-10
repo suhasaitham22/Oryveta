@@ -90,12 +90,13 @@ frontend verification as successful production coding.
 
 ### Production execution stays off
 
-The operator explicitly selected keeping production execution off. This change
-does not provision a worker, start a model, apply production migrations or
-register a machine identity. Enabling it later requires an approved host,
-reviewed migrations/private Storage, dedicated worker and canary identities,
-pinned model/runner/configuration, resource limits and operational ownership.
-Changing a boolean does not supply those prerequisites.
+The operator now requires cloud-only execution on recurring free tiers: no
+Mac runtime, card/authorization hold, trial-dependent capacity or paid/local
+fallback. Production execution remains off because activation prerequisites
+are unresolved, not because a passing CI run supplies a worker. Enabling it
+requires a verified eligible cloud host, reviewed migrations/private Storage,
+dedicated worker and canary identities, pinned configuration, resource limits
+and an observed end-to-end result. Changing a boolean supplies none of these.
 
 The optional `check=execution` workflow input is a separate, manually approved
 canary. It refuses the off policy before reading its operator secret or preparing
@@ -191,17 +192,36 @@ The production Supabase schema and Vercel UI have been verified with a one-off l
 
 ## Supervised Reviewed Evolve
 
-Apply `reviewed_evolve_runtime.sql` after the existing migration chain and enable private Storage. Provision/register a dedicated worker identity; do not reuse a browser session or hand an admin/service key to the worker. Preload the local tool model and execution image, review the operator specification outside any imported source, and keep credentials and persistent evidence private.
+Apply `reviewed_evolve_runtime.sql` after the existing migration chain and enable private Storage. Provision/register a dedicated worker identity; never reuse a browser session or hand an admin/service key to the worker. Preload the execution image and review the provider/check specification outside imported source. Existing self-hosted Evolve installations must reapply the reviewed migration to make `model_credentials` and `model_quota` terminal; this source change does not apply it to production.
 
 The service command is documented in [IMPLEMENTATION.md](IMPLEMENTATION.md#reviewed-evolve-worker). For a Linux VM, `deploy/oryveta-evolve.service` is a **user** unit for an unprivileged worker account. Install the application environment at `/opt/oryveta/venv`, configuration at `~/.config/oryveta/evolve.json`, and its independently provisioned credential at the user state directory's `oryveta/credentials.json`. The unit uses a private state directory, bounded restarts, a termination deadline and no public listener. An administrator must configure user-service lingering if the worker should survive logout.
 
-The worker account needs its own approved local Docker context, preferably rootless, and access to the explicitly pinned image. Never expose the Docker socket or worker credentials to repository checks. Set `OLLAMA_NO_CLOUD=1` on the **Ollama service itself**, bind it to the configured private local origin, and pre-provision weights; setting the variable only on the worker cannot reconfigure a separately running server.
+For Groq, the user unit points to `~/.config/oryveta/groq.key`; provision that
+file as the worker user with mode `0600`. A deployment using a different
+secret mount must override `ORYVETA_GROQ_API_KEY_FILE` in the unit environment,
+not rely on a shell export. The file reference grants no provider capacity.
 
-On macOS, place the work root inside a directory actually shared with the Docker VM. A host path existing is not evidence that the daemon can mount it. Validate that mount before admission. Keep worker/session state separate per process; scale with distinct worker identities rather than copies of one rotating refresh token.
+The worker account needs an approved Docker context on its cloud host, preferably rootless, and the pinned image. Never expose the socket or credentials to repository checks. For Groq, provision an owner-private key file and set `ORYVETA_GROQ_API_KEY_FILE`; verify the upstream Free/no-card plan and data controls before any request. The application cannot establish billing entitlement from a key. The alternative Ollama mode requires a separately provisioned loopback server with `OLLAMA_NO_CLOUD=1` set on that server itself; it is not a fallback.
+
+Keep worker/session state separate per process; scale with distinct identities rather than copies of one rotating refresh token. The historical macOS qualification setup is not an approved production or verification host under the current cloud-only policy.
 
 Observe queue age, durable phase/event progress, last heartbeat and terminal failures. Fencing stops the owned stage process; disconnected inference requests do not prove the server immediately stopped GPU work. Restarted attempts use pinned inputs and bounded attempt counters, not replay of old external actions. Never waive checks or widen budgets to make a model appear successful.
 
 Approved lessons are scoped guidance, not policy. Failed-run lessons stay diagnostic; cancelled, expired or revoked work records learning unavailability when no authorized model execution occurred. Private worker evidence and orphaned Storage objects need an explicit retention/deletion policy before public operation. No generic cross-tenant runner, hosted SLO, automatic provisioning or production rollout is implied by this unit.
+
+### Cloud-only qualification
+
+`.github/workflows/cloud-model-qualification.yml` runs real CLI credential
+refusal and model-free candidate verification on GitHub-hosted cloud runners.
+Its manual main-only job performs actual Groq/Dev Supabase/browser/Docker
+qualification when a verified Free-account credential is available. It fails
+if that credential is absent; PR checks do not silently count a skipped live
+canary as passed inference. Only sanitized result metadata is uploaded.
+
+These are project CI jobs, not a production service or a way to host customer
+work on Actions. Account creation, Railway sandbox eligibility, deployed worker
+supervision and the separate production canary remain independent gates.
+
 
 ## Local repair and re-verification operations
 

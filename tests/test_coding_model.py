@@ -133,7 +133,8 @@ def paths(fake: FakeOllama) -> list[str]:
 def test_verify_reports_the_observed_local_model():
     fake = FakeOllama()
     observed = asyncio.run(build(fake).verify())
-    assert observed == {"name": MODEL, "digest": DIGEST,
+    assert observed == {"provider": "ollama", "identity_kind": "local_weights_sha256",
+                        "name": MODEL, "identity_sha256": DIGEST,
                         "capabilities": ("completion", "tools", "thinking")}
     assert paths(fake) == ["/api/tags", "/api/show"]
     assert fake.requests[1][1] == {"model": MODEL}
@@ -165,7 +166,12 @@ def test_verify_requires_one_pinned_local_installation(catalog, code):
 
 def test_verify_accepts_a_catalog_entry_with_a_prefixed_digest():
     fake = FakeOllama(tags_bodies=[tags(digest="sha256:" + DIGEST)])
-    assert asyncio.run(build(fake).verify())["digest"] == DIGEST
+    observed = asyncio.run(build(fake).verify())
+    # The observed identity states what its SHA is evidence of: real installed
+    # weights, for this provider.
+    assert observed["identity_sha256"] == DIGEST
+    assert (observed["provider"], observed["identity_kind"]) == \
+        ("ollama", "local_weights_sha256")
 
 
 def test_native_ollama_call_identifiers_are_accepted():

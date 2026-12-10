@@ -18,7 +18,8 @@ Production collaboration and durable analysis are deployed; an operated cloud co
 | `engine/oryveta_engine/factory_runtime.py` | Project-scoped durable analysis worker: Auth session refresh, PostgREST RPC transitions, fenced leases and a supervised analysis child |
 | `engine/oryveta_engine/factory_service.py` | Unattended service entry point: one-time secret bootstrap, exclusive session lock, persistent rotated credentials, mounted-volume privilege drop and SIGTERM handling |
 | `engine/oryveta_engine/analysis_child.py` | Child-process entry point that runs `analyze_repository` over a prepared snapshot and writes the JSON result atomically |
-| `engine/oryveta_engine/coding_{config,contract,model,tools,sandbox,runtime}.py` | Separate operator-run repair CLI: versioned operator specification, pinned local tool model, scoped edits, bounded Docker check execution, review-only evidence, candidate ZIP export and model-free candidate re-verification |
+| `engine/oryveta_engine/coding_{config,contract,model,tools,sandbox,runtime}.py` | Operator-run repair CLI: versioned specification, explicit model selection, scoped edits, bounded Docker checks, review-only evidence, candidate export and model-free re-verification |
+| `engine/oryveta_engine/cloud_model.py` | Fixed-origin Groq inference, private key-file handling, explicit provider/model identity, bounded tool/schema replies and the shared provider factory; no local or paid fallback |
 | `engine/oryveta_engine/evolve_{contract,agents,child,runtime,storage,lessons}.py` | Typed read-only roles, supervised durable Evolve execution, protected checks, reviews, exact-candidate approval handoff, private artifacts and scoped learning |
 | `apps/web/` | Legacy standalone Soft Modern local UI served at `/`; hosted React Studio builds to `apps/web/studio/dist`, while the self-hosted React Studio uses the separate `apps/web/studio/dist-local` build at `/studio/`. Extensionless `/studio/*` page routes receive the app shell; dotted assets are served only through an explicit per-file allowlist, and reserved API-like paths are not. Missing local builds return `503` without replacing the legacy path |
 | `preview/` | Archived standalone static prototype, retained for history; it must never be Vercel's project root and is not published on any environment |
@@ -108,7 +109,7 @@ Persisted output is bounded on both sides: the schema allows 256 KB and 400 find
 
 The React project detail submits a public-source change goal to the canonical work queue. The worker resolves and pins the snapshot, obtains requirements and a plan with independent reviews, executes a bounded repair, reviews the complete diff, independently re-verifies the exported candidate, audits the process and extracts/reviews lessons. PostgreSQL admits each stage and requires an owner/admin decision on the exact candidate archive digest.
 
-The operator supplies the existing JSON specification described below: exact read/write paths, immutable local model and Docker image identities, fixed development/acceptance checks and resource limits. The submitted goal is not a way to choose commands, loosen scope or replace expected values. Approved requirements, plans and applicable lessons reach the executor as bounded task context, not additional authority.
+The operator supplies exact read/write paths, an explicit model configuration, an immutable Docker image identity, fixed development/acceptance checks and resource limits. Ollama pins installed weights; Groq pins a provider/model identifier, not remote weights. The submitted goal cannot select a provider, choose commands, loosen scope or replace expected values. Reviewed requirements, plans and applicable lessons are bounded task context, not additional authority.
 
 ```sh
 python -m oryveta_engine.factory_service \
@@ -117,28 +118,28 @@ python -m oryveta_engine.factory_service \
   --work-root /path/to/private-persistent-runs
 ```
 
-Credential provisioning and registration are unchanged from the analysis worker. `--project` can select its registered project. `--once` processes at most one claim; otherwise the service continues until stopped or bounded control failures require operator intervention. `--review-config` optionally pins a separate local reviewer model. All roles share the attempt's token/time budget; role-call and rework ceilings are explicit CLI settings. No model is downloaded or substituted automatically.
+Credential provisioning and registration are unchanged from the analysis worker. `--project` selects its registered project. `--once` processes at most one claim; otherwise the service continues until stopped or bounded control failures require intervention. `--review-config` may explicitly select a separate reviewer. All roles share the attempt's token/time budget and role/rework ceilings. No model is downloaded or substituted automatically; a cloud configuration never falls back to Ollama.
 
-Read-only roles use Pydantic AI `NativeOutput` with Ollama's JSON-schema response format; both the schema and framework validation feedback reach the model. The existing native tool interface remains the code editor's only capability. Model digest checks, response bounds and controller-owned expected values are retained. A diff too large to review completely is refused, not clipped into an apparent pass.
+Read-only roles use Pydantic AI `NativeOutput` with the selected provider's JSON-schema format; Groq uses the library's strict-schema projection. Tools and structured output occupy separate requests. The existing scoped tool interface is the editor's only capability. Identity checks, response bounds and controller-owned expected values remain enforced. A diff too large to review completely is refused, not clipped into an apparent pass.
 
-The worker's Auth session stays in the supervisor; stage children receive only a minimal interpreter/Docker environment. Repository checks run in fresh network-disabled containers, not on the host. Private resolved configurations and raw model/check traces stay on the worker. Registered candidate/patch bytes and sanitized receipt/trace manifests go to private Storage under current project authorization.
+The worker's Supabase session stays in the supervisor. Stage children receive a minimal interpreter/Docker environment plus, for Groq, only the approved provider-key file reference. Repository checks run in fresh network-disabled containers without either credential or the reference. Private configurations and raw traces stay on the worker; registered candidate/patch bytes and sanitized manifests go to private Storage under current project authorization.
 
 Execution ends at `awaiting_approval`, releasing the lease while the human is absent. Approval changes the work to `succeeded` and activates only reviewed lessons for that exact source/configuration scope; it does not commit, merge or deploy. Retries restart pinned inputs as new attempts rather than replaying uncertain tool effects. Failure diagnostics retain check outcomes and bounded reviewed lessons where possible; missing authority, model or budget is explicit unavailability.
 
-Reproducible real-service verification is `scripts/evolve_runtime_smoke.py --help`. It requires isolated local Supabase, a provisioned local tool-capable model and image, and a new private output directory. `--ui-origin` drives an already-built local Studio; `--crash-restart` additionally exercises worker interruption and live cancellation/revocation. It changes only disposable copies of a public repository, never the upstream repository.
+Real-service verification is `scripts/evolve_runtime_smoke.py --help`. It needs isolated Dev Supabase, a configured provider, a preloaded execution image and a new private output directory. `--provider groq` requires an operator-verified Free account credential; Ollama requires its installed weight digest. `--ui-origin` drives an already-built Dev Studio; `--crash-restart` additionally exercises interruption and cancellation/revocation. The cloud qualification workflow runs these services on a GitHub-hosted runner, never against production data or on the operator's Mac.
 
 ## Local verified repair CLI
 
 The standalone CLI remains an operator-run command with no HTTP endpoint. The reviewed worker above reuses these library functions under its own durable authorization contract. The CLI has two modes:
 
-- **Repair** (default): accepts a source ZIP, lets a pinned local model edit only explicitly allowed existing files in a disposable copy, independently executes the operator's checks, and returns a patch plus a candidate archive for review.
+- **Repair** (default): accepts a source ZIP, lets the explicitly selected model edit only allowlisted existing files in a disposable copy, independently executes the operator's checks, and returns a patch plus candidate archive for review.
 - **Re-verification** (`--candidate-zip`): accepts the same source ZIP plus a candidate ZIP and re-derives the verdict with **no model contact at all**.
 
-In both modes the original source archive is never modified, nothing is committed, pushed, deployed or applied to a working tree, and no GitHub, Supabase or paid model credential is needed.
+Neither mode modifies the original source, commits, pushes, deploys or applies a patch to a working tree. The standalone CLI needs no GitHub or Supabase credential. Groq repair requires its provider key file; model-free re-verification requires no inference credential.
 
 ### Provision and exercise
 
-Repair mode needs Python 3.11+, a local Ollama service with a tool-capable model, and a local Linux Docker daemon or VM. Start Ollama bound to loopback with cloud use disabled (`OLLAMA_NO_CLOUD=1 OLLAMA_HOST=127.0.0.1:11434 ollama serve`) if it is not already running. Provision weights and a trusted execution image explicitly; the repair command never pulls either. Qwen3 8B needs substantially more memory/disk than the text-only 1.5B gateway model. **Re-verification needs no model and no Ollama at all** — only Python, Docker and the two archives.
+Both modes need Python 3.11+ and an approved Linux Docker daemon on the execution host. Groq repair additionally needs the private key-file reference described in [model providers](MODEL-GATEWAY.md#groq-inference-for-repair-and-reviewed-evolve), not Ollama or downloaded weights. The Ollama-specific recipe below is for separately chosen self-hosting: provision a tool-capable model and bind its service to loopback with cloud use disabled. The repair command never pulls models or images. Re-verification needs neither provider. For the current Oryveta deployment, all runtime and verification commands belong on approved cloud hosts, not the Mac.
 
 ```bash
 ollama pull qwen3:8b
@@ -170,7 +171,7 @@ For a selected repository, prepare the JSON specification outside its ZIP, using
 | Field | Contract |
 | --- | --- |
 | `schema_version` | Integer `1`; unknown fields and duplicate JSON keys are rejected |
-| `model` | Required `name` and SHA-256 `digest`; approved local `endpoint`, `context_tokens` and `output_tokens` are optional. Defaults: loopback Ollama, 16,384 context tokens, 1,024 output tokens |
+| `model` | Ollama (default): `name` and real SHA-256 `digest`, with optional approved local `endpoint` and token bounds. Groq: explicit `provider: "groq"` and an allowlisted `name`; only `context_tokens` and `output_tokens` are optional, defaulting to 32,768 and 2,048. A Groq digest, endpoint override or embedded credential is rejected |
 | `runner` | Required preloaded `sha256:` image ID; optional `docker_context`, per-command `timeout_seconds`, `memory_mb`, `cpus`, `pids`, `tmpfs_mb`, `output_bytes` |
 | `read_paths`, `write_paths` | Nonempty exact relative file allowlists; writes must also be readable. No path globs, traversal, symlinks, file creation/deletion/rename or arbitrary shell tool |
 | `development_checks`, `acceptance_checks` | Each check has unique `name`, literal `argv`, string `stdin`, `expected_json`, `kind` (`regression` or `preserve`), and optional `expected_exit_code` (default zero). Both suites are required; development must reproduce a defect and at least one preservation case must exist |
