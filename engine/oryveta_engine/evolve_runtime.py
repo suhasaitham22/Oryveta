@@ -11,8 +11,11 @@ reach it.
 Authority stays with this controller and with the control plane:
 
 * Every stage that spends inference or starts a container runs in a supervised
-  child process with a minimal environment. The worker's credential, session and
-  lease token never enter that environment, a model, or a container.
+  child process with a minimal environment. This worker's control-plane
+  credential, its session and its lease token never enter that environment, a
+  model, or a container. When the operator pinned a hosted inference provider,
+  that environment carries exactly one addition: the path of the operator's own
+  credential file, never its contents, and never into a container.
 * The worker heartbeats while a child runs. A cancelled, revoked or stolen lease
   terminates the child's whole process group and publishes nothing; it does not
   even report a failure, because the attempt no longer owns the run.
@@ -22,10 +25,11 @@ Authority stays with this controller and with the control plane:
 * An interrupted attempt is never resumed. A new attempt re-fetches the same
   pinned commit into a fresh private directory and starts from the immutable
   inputs; no earlier trace, receipt or candidate is carried forward.
-* A model that is unavailable, drifts from its pinned digest, or cannot answer
-  in contract produces a durable, honest failure. Nothing fabricates a passing
-  review, and a stage whose review does not pass is recorded as it stands and
-  then fails the run.
+* A model that is unavailable, refuses this operator's credential, has no free
+  capacity left, drifts from its pinned identity, or cannot answer in contract
+  produces a durable, honest failure. There is no second provider to fall back
+  to. Nothing fabricates a passing review, and a stage whose review does not
+  pass is recorded as it stands and then fails the run.
 
 A failed attempt records one further thing before it fails: a bounded failure
 report naming where it stopped, the real outcomes of the controller's own
@@ -59,6 +63,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from .cloud_model import GROQ_KEY_FILE_ENV, required_credential_reference
 from .coding_config import load_spec
 from .coding_contract import CheckSpec, CodingError, FactorySpec, canonical_json, strict_json
 from .coding_sandbox import control_environment
@@ -103,10 +108,12 @@ CODE_PATTERN = re.compile(r"[a-z][a-z0-9_]{2,47}")
 REWORK_CODES = frozenset({"role_output_invalid", "evidence_unknown", "learning_undecided",
                           "invalid_review", "invalid_stage_artifact"})
 # When the model itself is what failed, a further extraction call would only
-# fail the same way; the honest record is that no learning was available.
+# fail the same way; the honest record is that no learning was available. A
+# refused credential and an exhausted provider quota belong here for the same
+# reason, and neither is ever answered by falling back to another provider.
 MODEL_FAILURE_CODES = frozenset({
     "model_unavailable", "model_changed", "model_timeout", "provider_contract",
-    "role_output_invalid",
+    "role_output_invalid", "model_credentials", "model_quota",
 })
 # When the attempt ran out of its aggregate allowance or its clock, there is
 # nothing left to spend on learning either.
@@ -348,6 +355,11 @@ class EvolveRuntimeWorker:
         else:
             self.review_config_path = Path(self.review_config_path).absolute()
             self.review_spec = load_spec(self.review_config_path)
+        # A hosted configuration without its credential reference cannot
+        # complete a single stage, so the reference is required here rather
+        # than after a work item has been claimed and an attempt spent. Only
+        # the reference is resolved; the secret itself is read by the child.
+        required_credential_reference(self.spec.model, self.review_spec.model)
         self.work_root = Path(self.work_root).absolute()
 
     # -- registration -----------------------------------------------------
@@ -451,11 +463,23 @@ class EvolveRuntimeWorker:
         nothing, and adds exactly the Docker CLI policy the sandbox already
         defines: a usable PATH, a HOME and the operator's approved
         configuration directory, so a named context resolves. That policy emits
-        nothing else, so no credential, session, Supabase origin, lease token
-        or proxy setting can reach the child, a model or a container.
+        nothing else, so this worker's control-plane credential, its session,
+        the Supabase origin, the lease token and every proxy setting stay out
+        of the child, the model and the container.
+
+        One further value is added, and only when the operator's own trusted
+        configuration pins a hosted provider: the path of the operator's
+        credential file. It is a reference, never the secret, and it is
+        resolved from this worker's environment rather than from anything a
+        work item, a model or a child supplied. Containers are unaffected --
+        the runner builds its own fixed container environment and forwards no
+        host variable at all -- so an untrusted check never sees it.
         """
         environment = minimal_child_environment(directory)
         environment.update(control_environment())
+        reference = required_credential_reference(self.spec.model, self.review_spec.model)
+        if reference is not None:
+            environment[GROQ_KEY_FILE_ENV] = reference
         return environment
 
     @staticmethod
@@ -1159,9 +1183,14 @@ class EvolveRuntimeWorker:
         A reported identity is checked against this instead of being recorded
         as given: a child cannot name the model that reviewed its lessons, and
         a report that claims an identity this worker did not pin is refused.
+
+        The SHA comes from the pinned spec's own tagged identity, so it is a
+        weight digest for a local model and a provider binding for a hosted
+        one, and the worker compares like with like rather than reading
+        whichever attribute happened to exist.
         """
-        model = self.review_spec.model
-        return model.name, model.digest.removeprefix("sha256:").lower()
+        identity = self.review_spec.model.identity()
+        return identity.name, identity.sha256
 
     def _unfunded(self, attempt: _Attempt) -> str | None:
         """`budget_exhausted` when nothing is left to fund one more role call."""

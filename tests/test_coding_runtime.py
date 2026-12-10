@@ -450,7 +450,7 @@ def test_exported_candidate_is_reverifiable_without_any_model(execution, monkeyp
     repaired = invoke(execution, ScriptedModel())
     candidate = output / "candidate.zip"
     assert hashlib.sha256(candidate.read_bytes()).hexdigest() == repaired["candidate_archive_sha256"]
-    monkeypatch.setattr(coding_runtime, "LocalToolModel", no_model)
+    monkeypatch.setattr(coding_runtime, "build_model", no_model)
     receipt, second = reverify(execution, candidate, "reverified")
     assert (second / "candidate.zip").read_bytes() == candidate.read_bytes()
     assert receipt["status"] == "needs_review"
@@ -537,7 +537,7 @@ def test_cli_reverifies_a_candidate_with_no_inference_available(execution, monke
     data["schema_version"] = 1
     config.write_text(json.dumps(data))
     second = output.parent / "reverified"
-    monkeypatch.setattr(coding_runtime, "LocalToolModel", no_model)
+    monkeypatch.setattr(coding_runtime, "build_model", no_model)
     monkeypatch.setattr("sys.argv", [
         "coding_runtime", "--config", str(config), "--source-zip", str(archive),
         "--candidate-zip", str(output / "candidate.zip"), "--goal", "Re-verify the increment repair",

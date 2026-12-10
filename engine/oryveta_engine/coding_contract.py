@@ -1,4 +1,4 @@
-"""Shared contracts for the local, fixed-policy repair loop.
+"""Shared contracts for the fixed-policy repair loop and its pinned models.
 
 This surface does not grant access: the operator configuration, isolated runner
 and controller-owned verifier enforce the boundaries independently of the model.
@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from hashlib import sha256
 from typing import Any
 
 
@@ -40,13 +41,100 @@ def canonical_json(value: Any) -> str:
                       allow_nan=False)
 
 
+# The two inference providers this boundary supports, and nothing else. The tag
+# is the operator's, never a model's, and it selects which adapter may run at
+# all: there is no gateway, no fallback and no provider guessing anywhere.
+LOCAL_PROVIDER = "ollama"
+GROQ_PROVIDER = "groq"
+# The adapter identity each provider reports to the typed role framework. It is
+# not a hosted vendor's own product name: it states which of this project's
+# boundaries answered, and whether that boundary was local or remote.
+PROVIDER_LABELS = {LOCAL_PROVIDER: "oryveta-local-ollama", GROQ_PROVIDER: "oryveta-groq-cloud"}
+
+# The single fixed Groq origin. It is compiled in rather than configured, so no
+# operator value, environment variable or response redirect can move it.
+GROQ_ORIGIN = "https://api.groq.com/openai/v1"
+# The reviewed hosted models, by exact id. Both support the strict structured
+# output and the native tool calling this workflow needs.
+GROQ_MODELS = ("openai/gpt-oss-20b", "openai/gpt-oss-120b")
+GROQ_BINDING_SCHEMA = 1
+
+# What a pinned model's SHA is actually evidence of. These two never mean the
+# same thing and are never reported interchangeably.
+WEIGHTS_IDENTITY = "local_weights_sha256"
+BINDING_IDENTITY = "provider_binding_sha256"
+
+
+@dataclass(frozen=True)
+class ModelIdentity:
+    """One pinned model identity, with the meaning of its SHA stated explicitly.
+
+    Several records in this project are bound to a 64 character SHA, and the
+    two model kinds can supply one, but they are not the same claim:
+
+    * ``local_weights_sha256`` is the digest of model weights installed on this
+      host, re-checked against the serving catalogue before and after a call.
+      It is evidence about the bytes that produced an answer.
+    * ``provider_binding_sha256`` is the digest of a canonical descriptor of
+      the remote binding a run is pinned to -- the provider, its fixed origin
+      and the model id. A hosted provider publishes no verifiable weight
+      digest, so this is evidence about *what was selected*, never about what
+      weights ran and never a claim that weights were downloaded.
+
+    The observed identity and receipts state the kind beside the SHA. Operator
+    configuration distinguishes providers explicitly and accepts a weight
+    digest only for the local model kind.
+    """
+
+    provider: str
+    kind: str
+    sha256: str
+    name: str
+
+
 @dataclass(frozen=True)
 class ModelSpec:
+    """An operator-pinned local Ollama model, identified by its real weights."""
+
     name: str
     digest: str
     endpoint: str = "http://127.0.0.1:11434"
     context_tokens: int = 16384
     output_tokens: int = 1024
+    provider: str = LOCAL_PROVIDER
+
+    def identity(self) -> ModelIdentity:
+        digest = self.digest.removeprefix("sha256:").lower() \
+            if isinstance(self.digest, str) else ""
+        return ModelIdentity(self.provider, WEIGHTS_IDENTITY, digest, self.name)
+
+
+@dataclass(frozen=True)
+class GroqModelSpec:
+    """An operator-pinned reviewed Groq model, identified by its remote binding.
+
+    Deliberately not a ``ModelSpec``: it has no ``digest`` attribute at all, so
+    no caller can read a remote binding as if it were a weight digest, and no
+    operator can supply a fabricated one. It also carries no endpoint override
+    and no credential: the origin is compiled in, and the secret lives only in
+    an operator-owned file named by the environment, never in a configuration,
+    a receipt or a configuration fingerprint.
+    """
+
+    name: str
+    context_tokens: int = 32768
+    output_tokens: int = 2048
+    provider: str = GROQ_PROVIDER
+
+    def binding(self) -> dict[str, Any]:
+        """The exact descriptor this spec's provenance SHA is taken over."""
+        return {"binding_schema": GROQ_BINDING_SCHEMA, "provider": self.provider,
+                "origin": GROQ_ORIGIN, "model": self.name}
+
+    def identity(self) -> ModelIdentity:
+        descriptor = canonical_json(self.binding()).encode("utf-8")
+        return ModelIdentity(self.provider, BINDING_IDENTITY,
+                             sha256(descriptor).hexdigest(), self.name)
 
 
 @dataclass(frozen=True)
@@ -81,7 +169,7 @@ class CheckSpec:
 
 @dataclass(frozen=True)
 class FactorySpec:
-    model: ModelSpec
+    model: ModelSpec | GroqModelSpec
     runner: RunnerSpec
     limits: LoopLimits
     read_paths: tuple[str, ...]

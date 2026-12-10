@@ -1,9 +1,16 @@
 """Exercise the real CLI re-verification path with no model of any kind.
 
-The operator model name and digest are deliberately absent values: a correct
-run never contacts an inference endpoint, so this smoke passes with Ollama
-stopped or uninstalled. It still requires a preloaded local Docker image,
-because every declared case really executes in a fresh container.
+Re-verification constructs no model client, so this smoke passes with Ollama
+stopped or uninstalled and with no provider credential present at all. With
+``--provider ollama`` (the default) the operator model name and digest are
+deliberately absent values. With ``--provider groq`` the configuration is a
+real reviewed hosted specification, which must still resolve and run without
+reading a credential or contacting any inference endpoint -- that is precisely
+the invariant this variant exercises. It is not evidence of Groq inference.
+
+A preloaded local Docker image is required either way, because every declared
+case really executes in a fresh container, and the cases, candidate and
+expected results are the same for both providers.
 
 It checks two outcomes: an accepted candidate produces independent fresh
 evidence, and a candidate that edits a file outside the operator's write
@@ -21,7 +28,9 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-from smoke_coding import ENTRY, GOAL, VERSIONS, specification
+from smoke_coding import (
+    ENTRY, GOAL, VERSIONS, add_provider_arguments, resolve_provider, specification,
+)
 
 # The repaired implementation a reviewer would submit for re-verification.
 FIXED = '''import re
@@ -64,15 +73,25 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--image", required=True, help="preloaded local sha256 image ID")
     parser.add_argument("--docker-context", default="default")
-    parser.add_argument("--model", default="absent-model",
-                        help="syntactically valid model that intentionally does not exist")
-    parser.add_argument("--model-digest", default="0" * 64)
+    parser.add_argument("--model", default=None,
+                        help="model to pin; defaults to a syntactically valid local name that "
+                             "intentionally does not exist, and is required for groq")
+    add_provider_arguments(parser)
     parser.add_argument("--run-root", default=str(Path.home() / ".oryveta/repair-runs"))
     parser.add_argument("--output", required=True, help="new directory for retained evidence")
     args = parser.parse_args()
+    if args.provider == "ollama":
+        # Unchanged local behavior: an absent model and a zero digest, because a
+        # correct re-verification never looks either of them up.
+        args.model = args.model or "absent-model"
+        args.model_digest = args.model_digest or "0" * 64
+    elif not args.model:
+        parser.error("--model is required for the groq provider")
+    resolve_provider(parser, args)
     root = Path(args.output)
     root.mkdir(mode=0o700, parents=True, exist_ok=False)
-    contract = specification(args.model, args.model_digest, args.image, args.docker_context)
+    contract = specification(args.provider, args.model, args.model_digest, args.image,
+                             args.docker_context)
     with tempfile.TemporaryDirectory(prefix="oryveta-reverify-") as directory:
         fixture = Path(directory)
         config = fixture / "operator.json"
@@ -111,6 +130,9 @@ def main() -> None:
         if hashlib.sha256(source.read_bytes()).hexdigest() != original:
             raise RuntimeError("the input archive was modified")
         print(json.dumps({"smoke": "model_free_reverification_real_containers",
+                          "provider": args.provider,
+                          "model_identity": receipt["model_identity"],
+                          "inference_performed": False,
                           "checks_passed": receipt["checks_passed"],
                           "model_calls": receipt["model_calls"],
                           "tokens_observed": receipt["tokens_observed"],

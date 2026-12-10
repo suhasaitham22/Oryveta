@@ -187,6 +187,33 @@ def test_a_published_receipt_drops_the_operator_configuration_and_host_facts():
         assert leaked not in rendered
 
 
+def test_a_published_hosted_receipt_states_its_provider_and_what_its_sha_means():
+    safe = sanitize_receipt({
+        "schema_version": 1, "status": "needs_review", "verification": "passed",
+        "configuration_sha256": CONFIG,
+        "model": {"provider": "groq", "name": "openai/gpt-oss-20b",
+                  "context_tokens": 32768, "output_tokens": 2048},
+        "model_identity": {"provider": "groq", "kind": "provider_binding_sha256",
+                           "sha256": "c" * 64, "name": "openai/gpt-oss-20b"},
+        "model_observed": {"provider": "groq", "identity_kind": "provider_binding_sha256",
+                           "name": "openai/gpt-oss-20b", "identity_sha256": "c" * 64,
+                           "origin": "https://api.groq.com/openai/v1",
+                           "credential_file": "/home/operator/.oryveta/groq.key"},
+    })
+    # A hosted specification has no weight digest to publish, and the SHA it
+    # does publish is labelled as the provider binding it is.
+    assert safe["model"] == {"provider": "groq", "name": "openai/gpt-oss-20b",
+                             "context_tokens": 32768, "output_tokens": 2048}
+    assert "digest" not in safe["model"]
+    assert safe["model_identity"] == {"provider": "groq", "kind": "provider_binding_sha256",
+                                      "sha256": "c" * 64, "name": "openai/gpt-oss-20b"}
+    # Remote inference is stated plainly, and nothing about the credential is.
+    assert safe["model_observed"]["origin"] == "https://api.groq.com/openai/v1"
+    assert safe["model_observed"]["identity_kind"] == "provider_binding_sha256"
+    for leaked in ("credential_file", "groq.key", ".oryveta"):
+        assert leaked not in canonical_json(safe)
+
+
 def test_a_published_trace_records_check_outcomes_and_never_their_output():
     # A passing check prints exactly the operator's protected expected output,
     # so publishing observed output would publish the answer.

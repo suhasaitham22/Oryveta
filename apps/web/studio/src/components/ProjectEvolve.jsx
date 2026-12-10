@@ -289,9 +289,14 @@ function StageReview({ review }) {
     <div className="evolve-review">
       <h4>Review</h4>
       {review.summary && <p className="evolve-text">{review.summary}</p>}
+      {/* The recorded SHA is the reviewer's pinned identity, which is a weight
+          digest for a local model and a provider binding for a hosted one. The
+          stored review row carries the SHA but not which kind it is, so this
+          label states only what is actually recorded and never claims the
+          reviewer's model weights were identified. */}
       <p className="meta-line">
         Reviewer {textOf(review.reviewer_model) || "not recorded"}
-        {review.reviewer_digest ? ` · model digest ${short(review.reviewer_digest)}` : ""}
+        {review.reviewer_digest ? ` · pinned identity ${short(review.reviewer_digest)}` : ""}
       </p>
       {evidenceIds.length ? (
         <ul className="evidence-list" aria-label="Cited review evidence">

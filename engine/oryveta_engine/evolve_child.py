@@ -5,8 +5,14 @@ in a real child process, so a cancelled, revoked or fenced attempt can be
 terminated instead of continuing to spend a model and a Docker daemon on a
 result nobody may record. The child receives a prepared request file naming a
 pinned source archive, the operator's own trusted configuration path and the
-remaining budget: no credentials, no lease token, no Supabase origin and no
+remaining budget: no lease token, no Supabase origin and no control-plane
 session. It cannot reach the control plane at all.
+
+When, and only when, the operator pinned a hosted provider, the child also
+inherits one environment value: the path of the operator's own credential file.
+Not the secret, not a session, and nothing a container ever sees. The child
+reads that file itself, so a missing or unsafe credential fails the stage as
+`model_credentials` before any inference and never becomes a local fallback.
 
 Running one child per stage is what makes the role contexts independent in the
 strongest available sense: a reviewer is a fresh agent in a fresh process, and
@@ -43,6 +49,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+from .cloud_model import GroqToolModel, build_model
 from .coding_config import load_spec
 from .coding_contract import CodingError, FactorySpec, canonical_json, strict_json
 from .coding_model import LocalToolModel
@@ -410,7 +417,7 @@ async def _learning_review(state: _State) -> tuple[dict[str, Any], list[tuple[st
                       ("Adjudicated decisions", decisions)]
 
 
-async def _failure_learning(state: _State, reviewer: LocalToolModel,
+async def _failure_learning(state: _State, reviewer: LocalToolModel | GroqToolModel,
                             observed: dict[str, Any]) -> dict[str, Any]:
     """Extract and independently adjudicate lessons from an attempt that failed.
 
@@ -449,7 +456,12 @@ async def _failure_learning(state: _State, reviewer: LocalToolModel,
                           "every candidate lesson needs exactly one decision")
     return {"schema_version": 1, "stage": FAILURE_LEARNING, "status": "ok", "error_code": None,
             "lessons": lessons, "decisions": decisions,
-            "reviewer_model": str(observed["name"]), "reviewer_digest": str(observed["digest"]),
+            # `reviewer_digest` is the stored contract's field name; what the
+            # SHA means is the provider's `identity_kind`, which travels with
+            # the run's own receipt and configuration rather than being guessed
+            # from a name here. The worker refuses an identity it never pinned.
+            "reviewer_model": str(observed["name"]),
+            "reviewer_digest": str(observed["identity_sha256"]),
             "usage": state.budget.usage()}
 
 
@@ -461,8 +473,8 @@ STAGES = {"requirements": _requirements, "plan": _plan, "implementation": _imple
 class _State:
     """One stage's resolved inputs, measurements and shared budget."""
 
-    def __init__(self, request: dict[str, Any], spec: FactorySpec, model: LocalToolModel,
-                 deadline: float):
+    def __init__(self, request: dict[str, Any], spec: FactorySpec,
+                 model: LocalToolModel | GroqToolModel, deadline: float):
         self.spec = spec
         self.model = model
         self.deadline = deadline
@@ -521,16 +533,22 @@ def _own_references(stage: str, artifact: dict[str, Any], measured: dict[str, An
 
 
 async def execute(request: dict[str, Any]) -> dict[str, Any]:
-    """Run one operation: a stage and its independent review, or failure learning."""
+    """Run one operation: a stage and its independent review, or failure learning.
+
+    The provider is the operator configuration's own tag, resolved through the
+    one factory. A hosted model needs its credential here, so a missing or
+    unsafe one fails this stage as `model_credentials` before any inference and
+    never falls back to a local model.
+    """
     spec = load_spec(request["config_path"])
     review_path = request.get("review_config_path")
     review_spec = load_spec(review_path) if review_path else spec
     deadline = time.monotonic() + float(request["deadline_seconds"])
-    model = LocalToolModel(spec.model)
+    model = build_model(spec.model)
     separate = review_spec is not spec
-    reviewer = LocalToolModel(review_spec.model) if separate else model
+    reviewer = build_model(review_spec.model) if separate else model
     state = _State(request, spec, model, deadline)
-    # Prove the pinned models are installed and locally served before spending
+    # Prove the pinned models are actually reachable and served before spending
     # the stage on them, so an unavailable model fails honestly and early. The
     # repair loop performs its own verification for the executor.
     observed = await model.verify()
@@ -557,7 +575,8 @@ async def execute(request: dict[str, Any]) -> dict[str, Any]:
                    "evidence_ids": list(review.evidence_ids),
                    "findings": [{"severity": item.severity, "detail": item.detail,
                                  "evidence_id": item.evidence_id} for item in review.findings]},
-        "reviewer_model": str(observed["name"]), "reviewer_digest": str(observed["digest"]),
+        "reviewer_model": str(observed["name"]),
+        "reviewer_digest": str(observed["identity_sha256"]),
         "measured": state.measured, "produced": state.produced,
         "usage": state.budget.usage(),
     }
