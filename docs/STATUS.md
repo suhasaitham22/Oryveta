@@ -40,7 +40,13 @@ passed on a GitHub-hosted Ubuntu runner at candidate `1d8518d`:
 
 The first full cloud test matrix exposed two stale CLI test-construction seams
 after the provider-factory cutover; those were migrated without weakening the
-interruption or verification assertions. The PR records subsequent CI results.
+interruption or verification assertions. At candidate `af19577`, the
+[cloud CI matrix](https://github.com/suhasaitham22/Oryveta/actions/runs/48634107174)
+passed Python 3.11, 3.12 and 3.13; the Python 3.12 run reported **1,205 passed**
+and **88.07% branch-inclusive coverage** against the unchanged 84% floor.
+[Real Supabase/browser integration](https://github.com/suhasaitham22/Oryveta/actions/runs/48634107144)
+and the [cloud CLI safety smoke](https://github.com/suhasaitham22/Oryveta/actions/runs/48634107394)
+also passed. These are source/contract checks, not live-provider inference.
 Source review also corrected translated-message token reservations and made
 provider credential/quota failures terminal in the re-applicable Evolve SQL
 migration; the new SQL regression checks actual queue transitions.
