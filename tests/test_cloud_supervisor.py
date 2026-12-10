@@ -450,3 +450,13 @@ def test_remote_control_plane_failure_stops_admission(tmp_path):
         service.once()
     assert service.blocked.exists()
     assert service.railway.destroyed == ["owned"]
+
+
+def test_human_approval_before_worker_readback_keeps_service_available(tmp_path):
+    service = supervisor(tmp_path)
+    # decide_evolve_work can approve after finish_evolve_run releases the
+    # lease but before the worker reads its final row back from Supabase.
+    service.railway.result = {"worked": True, "status": "succeeded", "error_code": None}
+    assert service.once() is True
+    assert service.railway.destroyed == ["owned"]
+    assert not service.blocked.exists()
