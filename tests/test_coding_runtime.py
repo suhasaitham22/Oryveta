@@ -282,7 +282,7 @@ def test_cli_reports_a_verified_review_candidate(execution, monkeypatch, capsys)
     data.pop("digest")
     data["schema_version"] = 1
     config.write_text(json.dumps(data))
-    monkeypatch.setattr(coding_runtime, "LocalToolModel", lambda _spec: ScriptedModel())
+    monkeypatch.setattr(coding_runtime, "build_model", lambda _spec: ScriptedModel())
     monkeypatch.setattr("sys.argv", ["coding_runtime", "--config", str(config), "--source-zip", str(archive),
                                     "--goal", "Add two; preserve null", "--output", str(output),
                                     "--run-root", str(run_root)])
@@ -319,7 +319,7 @@ class PausingRunner(DockerRunner):
             await pause()
         return await super().run(workspace, check, **limits)
 
-coding_runtime.LocalToolModel = lambda spec: PausingModel("fix" if boundary == "tool" else "skip_development")
+coding_runtime.build_model = lambda spec: PausingModel("fix" if boundary == "tool" else "skip_development")
 coding_runtime.DockerRunner = PausingRunner
 sys.argv = ["coding_runtime", "--config", config, "--source-zip", archive,
             "--output", output, "--run-root", run_root, "--goal", "Add two; preserve null."]

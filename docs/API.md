@@ -75,7 +75,7 @@ Apply `supabase/migrations/reviewed_evolve_runtime.sql` **after** `retained_attr
 | `register_evolve_artifact` | `p_run_id`, `p_lease_token`, `p_kind`, `p_sha256`, `p_bytes` | Current worker; registers an existing owned Storage object at its canonical digest path |
 | `record_evolve_failure_report` | `p_run_id`, `p_lease_token`, `p_report` | Current worker; immutable terminal diagnostic branch, before failing the attempt; cannot advance normal work |
 | `finish_evolve_run` | `p_run_id`, `p_lease_token` | Requires the complete passing chain and exact registered candidate; releases the lease and enters `awaiting_approval` |
-| `fail_evolve_run` | `p_run_id`, `p_lease_token`, `p_error_code` | Records failure behind the lease; preserves diagnostics; semantic refusals are terminal, other failures use bounded attempts |
+| `fail_evolve_run` | `p_run_id`, `p_lease_token`, `p_error_code` | Records failure behind the lease and preserves diagnostics; semantic refusals, `model_credentials` and `model_quota` are terminal. Other failures retain bounded attempts |
 | `decide_evolve_work` | `p_work_item_id`, `p_run_id`, `p_candidate_sha256`, `p_approve` | Owner/admin; exact latest candidate plus current creator/worker authority; approval means `succeeded`, **not published** |
 | `revoke_evolve_lesson` | `p_lesson_id` | Owner/admin; removes the lesson from approved retrieval |
 
@@ -84,6 +84,14 @@ Stages are `requirements`, `plan`, `implementation`, `verification`, `audit`, `l
 `evolve_stages` and `evolve_artifacts` are readable only under current project/worker grants. `evolve_lessons` adds `origin`, source/configuration digests and revocation state. Workers retrieve only approved lessons matching the exact project, source and configuration; admins can inspect unapproved diagnostic rows. Raw stage/failure evidence remains project-readable and is not an authorization to reuse its lessons.
 
 Artifact bucket `evolve-artifacts` is private and insert-only. Paths are `<run_id>/<kind>/<sha256>`; kinds are `candidate`, `patch`, `receipt`, `trace`. Candidate archives are at most 12 MiB; other artifacts at most 1 MiB. Only registered objects are readable through authenticated Storage downloads. No public URL, permanent signed URL, host path or protected expected output is published.
+
+Sanitized engine receipts include `model_identity` (`provider`, `kind`, `name`,
+`sha256`) and a tagged `model_observed` record. `local_weights_sha256` identifies
+installed Ollama weights; `provider_binding_sha256` identifies the configured
+Groq provider/origin/model selection, **not** remote weights. The existing
+review field `reviewer_digest` stores that identity SHA; consult the receipt
+for its kind. Provider keys and their file paths are never part of this API.
+
 
 Failure evidence lives in `factory_runs.result.failure_report`: actual check outcomes, failure phase/code, and reviewed diagnostic lessons or explicit unavailability. Diagnostic lessons cannot become approved memory. Forced interruption/revocation can instead record `result.learning_unavailable`; it does not claim a model ran. Shared cancellation and worker revocation fence running and awaiting-approval Evolve work.
 

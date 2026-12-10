@@ -1,5 +1,28 @@
 # Deployment, hosting, cost and free-tier constraints
 
+## Current operator policy — free cloud only
+
+Oryveta workloads, including model execution and runtime verification, must
+run in the cloud. The Mac is not a worker or fallback. No card, authorization
+hold, paid overage or expiring trial may be required. Account signup is
+authorized, but GitHub CLI access cannot replace a missing provider/browser
+authentication session.
+
+The current candidates are [Railway Free](https://docs.railway.com/pricing/free-plan)
+for execution and [Groq Free](https://console.groq.com/docs/billing-faqs) for
+inference, retaining the existing Supabase authority. Railway documents $5 of
+recurring monthly usage with no card and a hard stop, distinct from its new
+account trial. Its Free [sandbox VMs](https://docs.railway.com/sandboxes) are
+limited to 2 vCPU/2 GB; `ISOLATED` networking still permits outbound internet,
+so it is not a substitute for the check runner's network denial. Actual
+account entitlement and Docker isolation must be qualified before activation.
+
+The Groq adapter is implemented in source; the cloud host and live provider
+qualification are not established by that fact. Verification runs on standard
+public-repository GitHub Actions runners as project CI, never as production
+hosting. Historical local results below remain dated evidence, not permission
+to restart local services. [Current results and blockers](STATUS.md).
+
 ## Required operating behavior
 
 The browser may close while an approved task continues. A lightweight cloud coordinator must persist status, authorizations, job leases and evidence — that coordinator is deployed (Supabase durable analysis control plane). **Continuous autonomous execution still needs an online independent worker**, with explicit resource limits, and no such worker is hosted. No free provider guarantees limitless tasks, persistent GPU usage, or enterprise SLAs.
@@ -16,7 +39,7 @@ The browser may close while an approved task continues. A lightweight cloud coor
 
 **Static hosting / integration ingress:** retain the current Vercel GitHub integration within its applicable terms. Cloudflare is a candidate for compliant free static hosting and bounded integration endpoints. It is **not** a reason to duplicate identity or application data in D1, or to run long coding jobs in request handlers: Supabase PostgreSQL is the single hosted authority for identity, grants, durable work and evidence metadata, and D1 is not part of the selected path. See [DATABASE.md](DATABASE.md).
 
-**Remote worker:** a supervised Python service on authorized, continuously available compute, with disposable isolated execution and local model access. No free VM allowance guarantees capacity or uptime; do not depend on promotional credits or idle-resource reclamation exceptions.
+**Remote worker:** a supervised Python service on eligible cloud compute with disposable isolated execution and an explicitly configured model provider. Groq support does not supply this host or guarantee its free quota. Do not depend on promotional credits, paid fallback or artificial keepalive traffic to evade reclamation policies.
 
 **Data:** Supabase Auth/PostgreSQL is the hosted collaboration and durable-work authority; a self-hosted deployment is an alternative with operator-owned maintenance/backups. SQLite remains the **local** FastAPI engine's store for a separate local identity — it is not a second hosted authority and the two identities are deliberately not bridged. The local repair/reverification CLI persists neither: its receipts, traces, patches and candidate archives are private operator-owned files outside both databases. Keep large datasets, models, source and logs in permission-scoped artifact storage, not a duplicate metadata database.
 
@@ -32,15 +55,15 @@ The hosted control plane is deployed. Reviewed Evolve connects durable work to s
 
 ## $0 software vs $0 infrastructure
 
-Apache-2.0 source and open-weight model support have **no Oryveta license cost**. Compute, domains, paid model inference, storage, logs, egress and CI minutes can cost money. The local repair and reverification CLI needs the operator's own CPU/RAM/disk, model weights and Docker host; Oryveta provides none of that and bills nothing for it. Protect users with per-project budgets, rate limits, queueing, resource caps and explicit opt-in before paid resources. No paid resource, card or inference key is authorized in the current state, and no availability or compliance guarantee is offered.
+Apache-2.0 source and open-weight model support have no Oryveta license cost. Compute, storage, logs, egress and inference can still cost money. Only verified no-card recurring free tiers are authorized for this deployment; quotas must stop work rather than enable overage. A provider key may be provisioned only after confirming the account's Free entitlement and data controls. No availability or compliance guarantee is offered.
 
 ## Non-trial free options checked — 2026-12-08
 
-**Selected:** local openly licensed inference plus the existing isolated Linux
-code runner, ephemeral Dev Supabase and the existing hosted Production
-database. No paid upgrade, card, new hosted database, remote inference adapter
-or automatic provider fallback is introduced. No reviewed provider guarantees
-free, unlimited, continuously available compute for life.
+**Historical qualification:** local openly licensed inference and an isolated
+Linux runner were exercised alongside ephemeral Dev Supabase and the existing
+Production database. This route is superseded by the cloud-only policy above.
+The table records the earlier comparison, not current permission to use the
+Mac or a paid service. No unlimited lifetime capacity is promised.
 
 | Option | Actual free boundary | Oryveta decision |
 | --- | --- | --- |
@@ -74,4 +97,4 @@ quotas are not a commitment to preserve prices or capacity indefinitely.
 
 ## Environment stages
 
-There are exactly **Dev** and **Production** stages; see [delivery and verification gates](OPERATIONS.md#staged-frontend-release). Dev uses isolated local/CI Supabase and real integration tests, plus guest-only Vercel PR previews. Vercel's provider label `Preview` means Dev, not an additional stage. Production reuses the existing Vercel/Supabase services through the protected Git integration and a reviewed public profile. The retired managed QA/pre-production chain, extra project references and CLI-token promotion are not required. Hosted execution remains deliberately off by operator choice; no worker, paid service or additional managed database is provisioned. Free quotas and pauses remain real limits, not an availability commitment.
+There are exactly **Dev** and **Production** stages; see [delivery and verification gates](OPERATIONS.md#staged-frontend-release). Current Dev verification uses isolated services on cloud CI runners, plus guest-only Vercel PR previews. Vercel's `Preview` label means Dev, not a third stage. Production retains the existing Vercel/Supabase services through protected Git delivery. Execution remains off until cloud account, host, identity, schema and canary gates pass. No worker, paid service or additional managed database is implied by the source integration.
