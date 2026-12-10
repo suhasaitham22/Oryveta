@@ -43,6 +43,20 @@ capture bug and two fixture errors; the capture now redirects both Python
 streams and child process file descriptors. Current full-suite results are
 attached to the PR rather than inferred from the bootstrap pass.
 
+At `053e21d`, the [full cloud matrix](https://github.com/suhasaitham22/Oryveta/actions/runs/48655961006)
+passed Python 3.11–3.13; Python 3.12 reported **1,353 passed** and **86.62%**
+branch-inclusive coverage against the unchanged 84% gate. The
+[expanded VM smoke](https://github.com/suhasaitham22/Oryveta/actions/runs/48655961108)
+also exercised private Python/child-process output capture and a complete,
+hash-verified CLI evidence export. These results still do not constitute
+live Railway API or Groq inference qualification.
+
+The final API-contract check also reproduced a human-approval/readback race
+in [cloud CI](https://github.com/suhasaitham22/Oryveta/actions/runs/48656922053):
+an owner can approve before the VM reads its final run row. The coordinator
+now accepts Supabase's actual `succeeded` state rather than the nonexistent
+`completed` state; the regression remains in the suite.
+
 **Activation remains blocked:** no Railway/Groq account credential handoff,
 live provider qualification, deployed continuous worker or production Evolve
 schema rollout was performed. The production execution-off profile remains

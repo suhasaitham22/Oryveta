@@ -276,7 +276,7 @@ class Supervisor:
                 seconds=self.config["max_run_seconds"] + 60))
             if (not isinstance(result, dict) or type(result.get("worked")) is not bool
                     or (result["worked"] and result.get("status") not in {
-                        "awaiting_approval", "completed", "failed", "cancelled", "unknown"})
+                        "awaiting_approval", "succeeded", "failed", "cancelled", "unknown"})
                     or (not result["worked"] and result.get("status") is not None)
                     or (result.get("error_code") is not None and not re.fullmatch(
                         r"[a-z][a-z0-9_]{2,47}", str(result["error_code"])))):
