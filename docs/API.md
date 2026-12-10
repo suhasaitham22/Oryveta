@@ -66,10 +66,15 @@ Browsers cannot write these tables directly. For analysis, human sessions use su
 
 Apply `supabase/migrations/reviewed_evolve_runtime.sql` **after** `retained_attribution_and_lease_clock.sql`, with Supabase Storage enabled. Existing human and machine identity rules remain authoritative. All calls below are `/rest/v1/rpc/<name>`.
 
+The disposable cloud supervisor additionally requires
+`supabase/migrations/cloud_worker_demand.sql`, applied after Reviewed Evolve.
+Its hint is read-only; only the normal claim can settle work or acquire a lease.
+
 | RPC | Parameters | Authority / outcome |
 | --- | --- | --- |
 | `submit_evolve_work` | `p_project_id`, `p_goal`, optional `p_idempotency_key` | Engineer or above; freezes the public source URL and nonblank goal, at most 4,000 characters; returns `id` and `replayed` |
 | `claim_evolve_work` | `p_project_id`, optional `p_lease_seconds` | Registered worker; zero or one claim with the existing source/lease fields plus `goal` |
+| `evolve_work_pending` | `p_project_id` | Designated, enabled registered worker only; bare boolean for queued Evolve work or server-clock-expired running attempts; awaiting approval is not demand |
 | `heartbeat_evolve_run` | `p_run_id`, `p_lease_token`, optional `p_phase`, source reference/commit/digest, `p_lease_seconds` | Current worker; returns `lease_valid`, `reason`, `lease_expires_at` |
 | `record_evolve_stage` | `p_run_id`, `p_lease_token`, `p_stage`, `p_payload` | Current worker; immutable, ordered stage record; exact duplicates replay, conflicting replacements fail |
 | `register_evolve_artifact` | `p_run_id`, `p_lease_token`, `p_kind`, `p_sha256`, `p_bytes` | Current worker; registers an existing owned Storage object at its canonical digest path |

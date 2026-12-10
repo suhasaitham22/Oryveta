@@ -35,6 +35,7 @@ import datetime
 import hashlib
 import io
 import json
+import math
 import os
 import re
 import shutil
@@ -64,6 +65,17 @@ DEFAULT_MAX_RUN_SECONDS = 900
 MAX_HEARTBEAT_INTERVAL = 30.0
 TERMINATE_GRACE_SECONDS = 5.0
 REFRESH_SKEW_SECONDS = 60.0
+
+# How a credential file's session is replenished, stated explicitly in the file
+# rather than inferred from which tokens it happens to carry. A long-lived
+# worker holds a refresh token and rotates its own session ('refreshable'). A
+# disposable cloud sandbox is handed one short-lived access token and nothing
+# else ('access_only'): it cannot mint a new session, so the end of that token
+# is the end of its authority instead of an opening to re-authenticate from a
+# host the operator has stopped watching.
+SESSION_REFRESHABLE = "refreshable"
+SESSION_ACCESS_ONLY = "access_only"
+SESSION_KINDS = (SESSION_REFRESHABLE, SESSION_ACCESS_ONLY)
 
 # The child's own bound sits this far past the worker's, which is longer than
 # any heartbeat interval. A live worker therefore always reports the timeout
@@ -216,6 +228,12 @@ def _safe_service_url(value: str) -> str:
 class WorkerCredentials:
     """A dedicated Supabase Auth session held in a protected local file.
 
+    Two session kinds are accepted, and the file states which one it is.
+    A 'refreshable' credential is the long-lived worker's own rotating session.
+    An 'access_only' credential is one short-lived access token handed to a
+    disposable sandbox: it carries no refresh token, is never rewritten, and
+    ends when the token does.
+
     Token fields are excluded from `repr` so an accidental log line, traceback
     or debugger frame cannot disclose them.
     """
@@ -227,6 +245,9 @@ class WorkerCredentials:
     refresh_token: str = field(default="", repr=False)
     access_token: str = field(default="", repr=False)
     expires_at: float = field(default=0.0, repr=False)
+    # Not a secret, and worth keeping in the repr: it states whether this
+    # session can be replenished at all.
+    session_kind: str = SESSION_REFRESHABLE
 
     @classmethod
     def load(cls, path: str | os.PathLike[str]) -> WorkerCredentials:
@@ -248,20 +269,43 @@ class WorkerCredentials:
             raise CredentialError("worker credential file is not readable JSON") from exc
         if not isinstance(data, dict):
             raise CredentialError("worker credential file must contain a JSON object")
+        kind = data.get("session_kind", SESSION_REFRESHABLE)
+        if kind not in SESSION_KINDS:
+            raise CredentialError("worker credentials declare an unsupported session kind")
         refresh = str(data.get("refresh_token") or "")
         publishable = str(data.get("publishable_key") or data.get("anon_key") or "")
-        if not refresh or not publishable:
+        access = str(data.get("access_token") or "")
+        expires = data.get("expires_at") or 0
+        numeric = (isinstance(expires, (int, float)) and not isinstance(expires, bool)
+                   and math.isfinite(expires))
+        if kind == SESSION_ACCESS_ONLY:
+            # A refresh token in this file would let the sandbox mint new
+            # sessions after the supervisor stopped watching it, so the key must
+            # be absent entirely - a present-but-null one is a provisioning
+            # mistake worth failing on rather than a credential. The deadline is
+            # required and must be a real moment: without it the worker could
+            # not tell that its single token is already spent.
+            if "refresh_token" in data:
+                raise CredentialError(
+                    "an access-only worker credential must carry no refresh_token")
+            if not access or not publishable:
+                raise CredentialError(
+                    "access-only worker credentials require publishable_key and access_token")
+            if not numeric or expires <= 0:
+                raise CredentialError(
+                    "access-only worker credentials require a positive expires_at")
+        elif not refresh or not publishable:
             raise CredentialError(
                 "worker credentials require publishable_key and refresh_token")
-        expires = data.get("expires_at") or 0
         return cls(
             path=file,
             supabase_url=_safe_service_url(str(data.get("supabase_url") or "")),
             publishable_key=publishable,
             project_id=(str(data["project_id"]) if data.get("project_id") else None),
             refresh_token=refresh,
-            access_token=str(data.get("access_token") or ""),
-            expires_at=float(expires) if isinstance(expires, (int, float)) else 0.0,
+            access_token=access,
+            expires_at=float(expires) if numeric else 0.0,
+            session_kind=kind,
         )
 
     def record_session(self, access_token: str, refresh_token: str, expires_at: float) -> None:
@@ -270,7 +314,14 @@ class WorkerCredentials:
         Supabase rotates refresh tokens, so the new credential must be durable
         before it is relied upon: a crash between refresh and write would
         otherwise leave the worker holding a spent token.
+
+        An access-only credential is never replaced. It holds no refresh token
+        by design, so there is no rotated session to make durable and the file
+        the supervisor provisioned stays exactly as it was handed over.
         """
+        if self.session_kind == SESSION_ACCESS_ONLY:
+            raise CredentialError(
+                "an access-only worker credential is never replaced by a server session")
         self.access_token = access_token
         self.refresh_token = refresh_token
         self.expires_at = expires_at
@@ -281,6 +332,7 @@ class WorkerCredentials:
             "refresh_token": self.refresh_token,
             "access_token": self.access_token,
             "expires_at": int(self.expires_at),
+            "session_kind": self.session_kind,
         }, indent=2) + "\n"
         directory = self.path.parent
         handle = tempfile.NamedTemporaryFile(
@@ -342,6 +394,16 @@ class FactoryRuntimeClient:
 
     # -- session ----------------------------------------------------------
     def _refresh(self) -> None:
+        # Refused before any request is made. An access-only identity holds no
+        # refresh token at all, so an expired session - or one the control plane
+        # answered 401/403 for - is terminal: attempting the grant anyway would
+        # only send this worker's publishable key to Auth and turn a closed door
+        # into a retry loop. The worker stops instead, and the supervisor that
+        # minted the token is the only thing that can hand out another.
+        if self.credentials.session_kind == SESSION_ACCESS_ONLY:
+            raise CredentialError(
+                "an access-only worker session cannot be refreshed; it has expired or been "
+                "rejected, so this worker must stop")
         with _reachable("a worker session refresh"):
             response = self._http.post(
                 "/auth/v1/token", params={"grant_type": "refresh_token"},

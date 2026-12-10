@@ -39,6 +39,8 @@ from oryveta_engine.factory_runtime import (
     MAX_PERSISTED_FINDINGS,
     MAX_RESULT_BYTES,
     REFRESH_SKEW_SECONDS,
+    SESSION_ACCESS_ONLY,
+    SESSION_REFRESHABLE,
     AnalysisProcessError,
     AnalysisRuntimeWorker,
     AnalysisTimeout,
@@ -63,6 +65,10 @@ WORK_ITEM_ID = "11111111-1111-4111-8111-111111111111"
 LEASE_TOKEN = "lease-fencing-value-for-tests"
 PUBLISHABLE_KEY = "sb_publishable_test_only_value"
 FIRST_REFRESH_TOKEN = "refresh-token-generation-0"
+# The one short-lived token a disposable cloud sandbox is handed. It stands in
+# for an access-only session's whole authority, so any test that prints it has
+# found a disclosure.
+REMOTE_ACCESS_TOKEN = "remote-access-token-must-not-print"
 ARCHIVE_SHA = "0123456789abcdef0123456789abcdef01234567"
 
 # The metadata authority's accepted shape for `work_items.error_code` and
@@ -205,6 +211,20 @@ def write_credentials(directory: Path, *, raw: str | None = None, mode: int = 0o
     path.write_text(raw if raw is not None else json.dumps(payload), encoding="utf-8")
     path.chmod(mode)
     return path
+
+
+def write_access_only(directory: Path, *, omit: tuple[str, ...] = (), **overrides) -> Path:
+    """The credential file a cloud supervisor hands to a disposable sandbox.
+
+    One short-lived access token, its deadline, and no refresh token at all.
+    """
+    payload: dict[str, object] = {
+        "session_kind": SESSION_ACCESS_ONLY,
+        "access_token": REMOTE_ACCESS_TOKEN,
+        "expires_at": time.time() + 3600,
+    }
+    payload.update(overrides)
+    return write_credentials(directory, omit=("refresh_token", *omit), **payload)
 
 
 def claim_row(**overrides) -> dict:
@@ -615,6 +635,150 @@ def test_well_formed_credential_file_loads_without_exposing_tokens(tmp_path):
         assert secret not in text
 
 
+# -- access-only credential loading ---------------------------------------
+
+def test_credential_file_without_a_session_kind_is_refreshable(tmp_path):
+    # Every credential an operator has already provisioned names no session
+    # kind, and must keep loading as the rotating session it has always been.
+    path = write_credentials(tmp_path / "secrets")
+    credentials = WorkerCredentials.load(path)
+    assert credentials.session_kind == SESSION_REFRESHABLE
+    assert credentials.refresh_token == FIRST_REFRESH_TOKEN
+
+
+def test_access_only_credential_loads_without_exposing_its_one_token(tmp_path):
+    path = write_access_only(tmp_path / "secrets", expires_at=1_900_000_000)
+    credentials = WorkerCredentials.load(path)
+    assert credentials.session_kind == SESSION_ACCESS_ONLY
+    assert credentials.access_token == REMOTE_ACCESS_TOKEN
+    assert credentials.expires_at == 1_900_000_000.0
+    # The sandbox holds no refresh token at all, not an empty one it might retry.
+    assert credentials.refresh_token == ""
+    text = repr(credentials)
+    assert str(path) in text
+    # The kind is not a secret, and a traceback that states it is useful.
+    assert SESSION_ACCESS_ONLY in text
+    for secret in (REMOTE_ACCESS_TOKEN, PUBLISHABLE_KEY):
+        assert secret not in text
+
+
+@pytest.mark.parametrize("kind", [None, "", False, "service_role", "refreshable_once", "ACCESS_ONLY"])
+def test_unsupported_session_kind_is_refused(tmp_path, kind):
+    path = write_credentials(tmp_path / "secrets", session_kind=kind)
+    with pytest.raises(CredentialError, match="unsupported session kind"):
+        WorkerCredentials.load(path)
+
+
+@pytest.mark.parametrize("refresh", ["refresh-token-must-never-reach-the-sandbox", None, ""])
+def test_access_only_credential_carrying_a_refresh_token_key_is_refused(tmp_path, refresh):
+    # Access-only is a tagged mode, not an inference from a missing value: a
+    # refresh token on a remote host would let it mint sessions after the
+    # supervisor stopped watching, so the key's mere presence - even holding
+    # null or an empty string - is a provisioning mistake and not a credential.
+    path = write_credentials(
+        tmp_path / "secrets", session_kind=SESSION_ACCESS_ONLY,
+        access_token=REMOTE_ACCESS_TOKEN, expires_at=time.time() + 3600,
+        refresh_token=refresh)
+    with pytest.raises(CredentialError) as failure:
+        WorkerCredentials.load(path)
+    # A fixed sentence: the refused value is never echoed back.
+    assert str(failure.value) == "an access-only worker credential must carry no refresh_token"
+
+
+@pytest.mark.parametrize("missing", ["access_token", "publishable_key"])
+@pytest.mark.parametrize("how", ["absent", "empty"])
+def test_incomplete_access_only_credential_is_refused(tmp_path, missing, how):
+    path = (write_access_only(tmp_path / "secrets", omit=(missing,)) if how == "absent"
+            else write_access_only(tmp_path / "secrets", **{missing: ""}))
+    with pytest.raises(CredentialError, match="publishable_key and access_token"):
+        WorkerCredentials.load(path)
+
+
+@pytest.mark.parametrize("expires", [
+    0, -1, -1_900_000_000, None, True, "1900000000",
+    float("inf"), float("-inf"), float("nan"),
+])
+def test_access_only_credential_without_a_real_deadline_is_refused(tmp_path, expires):
+    # Without a finite deadline in the future the sandbox cannot tell that its
+    # single token is already spent, and it has no way to mint another.
+    path = write_access_only(tmp_path / "secrets", expires_at=expires)
+    with pytest.raises(CredentialError, match="positive expires_at"):
+        WorkerCredentials.load(path)
+
+
+def test_access_only_credential_without_an_expiry_key_is_refused(tmp_path):
+    path = write_access_only(tmp_path / "secrets", omit=("expires_at",))
+    with pytest.raises(CredentialError, match="positive expires_at"):
+        WorkerCredentials.load(path)
+
+
+# -- access-only sessions fail closed -------------------------------------
+
+def test_valid_access_only_session_is_used_without_contacting_auth(tmp_path):
+    path = write_access_only(tmp_path / "secrets", expires_at=time.time() + 3600)
+    stack = FakeSupabase()
+    with FactoryRuntimeClient(WorkerCredentials.load(path),
+                              transport=stack.transport()) as client:
+        assert client.access_token() == REMOTE_ACCESS_TOKEN
+        assert client.access_token() == REMOTE_ACCESS_TOKEN
+    assert stack.refresh_calls == 0
+
+
+@pytest.mark.parametrize("remaining", [-1.0, 0.0, REFRESH_SKEW_SECONDS - 5])
+def test_expiring_access_only_session_fails_closed_without_a_refresh(
+        tmp_path, capsys, remaining):
+    path = write_access_only(tmp_path / "secrets", expires_at=time.time() + remaining)
+    stack = FakeSupabase()
+    before = path.read_bytes()
+    with FactoryRuntimeClient(WorkerCredentials.load(path),
+                              transport=stack.transport()) as client:
+        with pytest.raises(CredentialError, match="cannot be refreshed") as failure:
+            client.access_token()
+
+    # Nothing was asked of Auth, and the file the supervisor provisioned is
+    # exactly as it was handed over.
+    assert stack.refresh_calls == 0
+    assert path.read_bytes() == before
+    assert REMOTE_ACCESS_TOKEN not in str(failure.value)
+    captured = capsys.readouterr()
+    assert REMOTE_ACCESS_TOKEN not in captured.out + captured.err
+
+
+@pytest.mark.parametrize("status", [401, 403])
+def test_rejected_access_only_session_fails_closed_without_a_refresh(tmp_path, status):
+    path = write_access_only(tmp_path / "secrets", expires_at=time.time() + 3600)
+    requested: list[str] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        requested.append(request.url.path)
+        return httpx.Response(status, json={"message": "JWT expired"})
+
+    with FactoryRuntimeClient(WorkerCredentials.load(path),
+                              transport=httpx.MockTransport(handle)) as client:
+        with pytest.raises(CredentialError, match="cannot be refreshed"):
+            client.rpc("claim_evolve_work", {"p_project_id": PROJECT_ID})
+
+    # The one-shot retry that re-authenticates an ordinary worker cannot run
+    # here: the rejected call is the only request, and Auth is never reached.
+    assert requested == ["/rest/v1/rpc/claim_evolve_work"]
+
+
+def test_access_only_credential_is_never_replaced_by_a_server_session(tmp_path):
+    path = write_access_only(tmp_path / "secrets", expires_at=1_900_000_000)
+    credentials = WorkerCredentials.load(path)
+    before = path.read_bytes()
+
+    with pytest.raises(CredentialError, match="never replaced"):
+        credentials.record_session("remote-rotated-access", "remote-refresh", 1_900_003_600)
+
+    # A compromised or confused remote host cannot write a session of its own
+    # choosing into the credential the supervisor holds the other end of.
+    assert path.read_bytes() == before
+    assert credentials.access_token == REMOTE_ACCESS_TOKEN
+    assert credentials.refresh_token == ""
+    assert credentials.expires_at == 1_900_000_000.0
+
+
 # -- session refresh ------------------------------------------------------
 
 def test_expired_session_refreshes_and_persists_the_rotated_credential(tmp_path, capsys):
@@ -634,6 +798,8 @@ def test_expired_session_refreshes_and_persists_the_rotated_credential(tmp_path,
     assert FIRST_REFRESH_TOKEN not in path.read_text(encoding="utf-8")
     assert stored["access_token"] == "access-token-generation-1"
     assert stored["expires_at"] > time.time()
+    # The rewritten file states its kind rather than leaving it to be inferred.
+    assert stored["session_kind"] == SESSION_REFRESHABLE
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
     # The replacement is atomic: no partially written sibling survives it.
     assert sorted(entry.name for entry in directory.iterdir()) == [path.name]

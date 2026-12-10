@@ -73,6 +73,7 @@ SQL_FILES = (
     "supabase/migrations/durable_factory_runtime.sql",
     "supabase/migrations/retained_attribution_and_lease_clock.sql",
     "supabase/migrations/reviewed_evolve_runtime.sql",
+    "supabase/migrations/cloud_worker_demand.sql",
 )
 
 # Measured against the GitHub API on 2026-10-22: 5.0 MB of repository history,
