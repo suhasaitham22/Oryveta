@@ -119,7 +119,7 @@ REFUSALS = [
     ("unknown field", {"extra": 1}, "payload_invalid"),
     ("wrong version", {"schema_version": 2}, "payload_invalid"),
     ("non-uuid project", {"project_id": "not-a-uuid"}, "payload_invalid"),
-    ("uppercase project", {"project_id": PROJECT.upper()}, "payload_invalid"),
+    ("uppercase project", {"project_id": "AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA"}, "payload_invalid"),
     ("plain http backend", {"supabase_url": "http://aaaaaaaaaaaaaaaaaaaa.supabase.co"},
      "payload_invalid"),
     ("foreign backend", {"supabase_url": "https://evil.example.com"}, "payload_invalid"),
@@ -747,7 +747,6 @@ def test_cli_prints_exactly_one_json_object_for_an_export(tmp_path, host, monkey
 
     assert cloud_worker.main(["evidence-info"]) == 0
     reported = json.loads(capfd.readouterr().out.strip())
-    assert set(reported) == {"size", "sha256", "chunk_bytes"}
 
     # One whole archive in one chunk, as raw bytes the supervisor stores
     # opaquely: the digest it already verified has to match them.

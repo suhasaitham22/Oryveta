@@ -190,6 +190,147 @@ For a code rollback, retain the **latest** credential volume. Restoring an old t
 
 The production Supabase schema and Vercel UI have been verified with a one-off local analysis worker, in addition to the isolated local/CI checks. No always-on cloud worker is configured and there is no availability promise. The worker requires outbound access to Supabase and GitHub, with no inbound port. Its credential-free analyzer process reads imported source but does not execute it; this is not a hardened per-tenant sandbox.
 
+## Disposable Railway cloud worker
+
+`python -m oryveta_engine.cloud_supervisor` serves **one project** from one
+Railway service and one persistent `/data` volume. It asks the existing Supabase
+authority whether Evolve work needs attention, provisions a disposable VM, and
+lets the ordinary Evolve worker claim one attempt. It introduces no second
+queue, database, lease authority or inference fallback.
+
+This is deployable source, **not an activated service**. First qualify a real
+Railway Free account and sandbox, a Groq Free account and its data controls,
+the worker identity and the end-to-end Dev canary. Keep production execution
+off until those gates pass. GitHub Actions is development verification, never
+the production worker host.
+
+### Provisioning
+
+1. Use the existing migration chain, then apply
+   `supabase/migrations/cloud_worker_demand.sql`. Its authenticated,
+   registered-worker-only `evolve_work_pending(project_id)` RPC returns a
+   boolean using the server's lease clock. Asking does not claim, spend an
+   attempt, expire a lease or expose a token. Queued unauthorized/exhausted work
+   remains visible to the hint so the normal claim can settle it.
+2. Provision a dedicated ordinary Auth worker session and enabled project
+   registration as described below. Neither the coordinator nor its VM gets a
+   Supabase admin/service-role credential.
+3. Create a dedicated Railway service from the reviewed GitHub revision. Select
+   `deploy/railway-cloud.toml` as its config path. Attach a persistent volume at
+   `/data`; set `RAILWAY_RUN_UID=0` only for directory initialization. The service
+   drops to UID/GID 65532 before loading secrets. Keep **one replica**, one
+   service per project/session, and restart policy `NEVER`. The mount and
+   credential-directory lock are mandatory.
+4. Supply `ORYVETA_CLOUD_BOOTSTRAP` through protected runtime variables, **never
+   source, a build argument, command arguments, a ticket or chat**. Its JSON
+   object has exactly these fields:
+
+   | Field | Contents |
+   | --- | --- |
+   | `config` | Reviewed deployment object described below |
+   | `credentials` | Ordinary refreshable worker credential JSON; its `project_id` must match `config.project_id` |
+   | `groq_key` | Key from the separately verified Free account |
+   | `railway_project_token` | Project token scoped to the selected Railway environment |
+   | `railway_workspace_token` | Workspace token used only for read-only entitlement queries |
+
+   First startup writes private files under `/data/worker`. Later starts reuse
+   those files, including the latest rotated session; bootstrap never replaces
+   persisted credentials. Remove the bootstrap variable from the hosting
+   configuration after initialization. The platform may retain old deployment
+   variables: treat those as sensitive too.
+5. The service checks Linux/amd64, platform-provided project/environment/service
+   IDs and source SHA, then checks deployment identity against Railway's API.
+   These are operational safeguards, not cryptographic host attestation.
+   `/healthz` contains only bounded readiness/reason fields, with 503 until
+   registration, migration and cloud admission succeed. It exposes no commands.
+
+The required `config` fields are:
+
+| Field | Contract |
+| --- | --- |
+| `schema_version` | Integer `1` |
+| `stage` | `dev` or `production`; not a third staging environment |
+| `project_id` | Existing Supabase project UUID being served |
+| `railway_project_id`, `railway_environment_id`, `railway_workspace_id`, `railway_service_id` | Canonical provider UUIDs; no inferred or fabricated IDs |
+| `app_commit` | Reviewed 40-character Git SHA, equal to `RAILWAY_GIT_COMMIT_SHA`; the VM fetches this exact Oryveta commit |
+| `runner_pull_ref` | Reviewed repository reference pinned by manifest digest, `repository@sha256:…` |
+| `spec` | Existing operator-owned Groq repair/check specification, unchanged; `runner.image` is the separately verified immutable image **configuration ID**, not the manifest digest |
+| `max_run_seconds` | Integer 60–1800 |
+| `poll_seconds` | Integer 30–300; actual queue polling, not synthetic keepalive traffic |
+| `groq_free_confirmed`, `groq_zero_retention_confirmed` | Both `true` only after operator verification in the provider account |
+
+The Groq confirmations are provisioning records, not API proof of billing or
+retention. Even a public repository can have private goals or context, so a
+continuous worker has no “public data” bypass for retention review. The runner
+uses Docker's `default` context, at most 2 CPUs and 1024 MB, leaving room inside
+the Free VM's provider-enforced 2-vCPU/2-GB boundary.
+
+### Runtime and isolation
+
+Before each VM creation the coordinator rechecks the actual Railway workspace:
+Free rather than trial/paid, unexhausted, not a usage subscriber, no attached
+default payment method, and matching project/environment scope. Missing,
+changed or unreadable entitlement stops admission; no billing mutation exists.
+Included allowance is shared with the coordinator and can still run out.
+
+The VM is `ISOLATED`, has no public domains, and has a five-minute idle expiry.
+That network mode still permits outbound internet. **Only the existing Docker
+verifier supplies network-disabled, non-root check containers.** Bootstrap
+installs the pinned application as root and creates an `oryveta` OS account.
+The trusted worker has Docker-group access, which is root-equivalent on its
+disposable VM; repository code must never receive that socket or host access.
+This is not a general multi-tenant isolation or availability guarantee.
+
+The protected stdin handoff carries only the reviewed spec, pinned image
+reference, Groq key and short-lived worker access token. Refresh tokens and
+Railway tokens remain on the coordinator. The VM verifies image ID, repository
+digest, Linux/amd64 and the existing Docker preflight before claiming. It
+clamps JWT expiry to the earlier of the token claim and supplied deadline.
+It never refreshes an access-only session, even after 401/403.
+
+VM commands use `/opt/oryveta/venv/bin/python -m oryveta_engine.cloud_worker`
+as the dedicated `oryveta` user: `receive`, `run`, `evidence-info`, and
+`evidence-chunk --offset N`. One persisted attempt marker forbids a second run.
+Worker logs stay in private files; a completed invocation emits only its
+owned run's authoritative status/error, not a fabricated success. Provider
+quota/credential/identity/contract failures stop further admission. Credentials
+are removed after the attempt, and the VM is destroyed after evidence transfer.
+Already issued JWTs remain valid until expiry; revoke worker registration for
+immediate authority fencing rather than claiming file deletion revokes them.
+
+### Evidence and recovery
+
+Public sanitized artifacts retain their existing Supabase permissions. Raw
+eligible evidence is exported separately into a private archive under
+`/data/worker`, using 256-KiB chunks and a verified whole-file SHA-256. The
+32-MiB archive excludes links and credential/configuration filenames; it is
+stored opaquely, never extracted by the coordinator. Size-driven omission is
+explicit: a partial archive is retained, but `cloud_evidence_incomplete`
+blocks further work. Unreadable or changed evidence is a failure, not success.
+At least 64 MiB of free persistent space is required before creating a VM.
+There is no automatic deletion/rotation of retained evidence; operators must
+archive it privately or explicitly delete it before capacity is exhausted.
+
+`active.json` is persisted **before** creation. A transport failure can leave
+creation ambiguous; the coordinator never retries that mutation or guesses
+ownership by comparing VM lists. An unresolved journal or `blocked.json`
+prevents another attempt, including after a service restart.
+
+For a journaled known VM, run the same cloud service command with `--recover`:
+it stops known work, attempts evidence transfer, and verifies destruction. It
+does not clear a prior blocked marker. If creation returned no ID, or the VM
+has already disappeared, reconcile Railway activity and evidence manually;
+do not delete unrelated VMs. A five-minute idle expiry and per-command
+deadlines bound abandoned compute, but do not guarantee recoverable evidence
+after host loss. Resolve the recorded cause and confirm cleanup before
+explicitly clearing quarantine state and restarting.
+
+For an application update or rollback, retain the latest credential volume
+and deliberately update its reviewed `cloud.json`/`app_commit` to the deployed
+revision. An old refresh-token snapshot is not a rollback. No production
+migration, account signup, payment or execution enablement is performed by
+merging these source files.
+
 ## Supervised Reviewed Evolve
 
 Apply `reviewed_evolve_runtime.sql` after the existing migration chain and enable private Storage. Provision/register a dedicated worker identity; never reuse a browser session or hand an admin/service key to the worker. Preload the execution image and review the provider/check specification outside imported source. Existing self-hosted Evolve installations must reapply the reviewed migration to make `model_credentials` and `model_quota` terminal; this source change does not apply it to production.

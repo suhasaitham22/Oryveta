@@ -16,6 +16,39 @@
 
 The goal is verifiable maintenance changes for small teams first, then the broader Start New/Evolve factory. Community software is $0; hosted preview capacity and proposed Team pricing remain governed by [PRICING.md](PRICING.md). Consented real-repository outcomes, repeat use, review effort and willingness to pay—not additional website polish—are the next qualification evidence.
 
+## Disposable cloud worker implementation — 2026-12-10
+
+[PR #62](https://github.com/suhasaitham22/Oryveta/pull/62) adds the Railway
+coordinator and disposable VM entrypoint around the existing Groq/Evolve
+implementation. The source keeps Supabase as the work authority, transfers
+access-only worker sessions, verifies Free entitlement before VM creation,
+and fences uncertain creation/cleanup or incomplete evidence. The
+[runbook](OPERATIONS.md#disposable-railway-cloud-worker) includes provisioning,
+credential rotation, resource bounds and explicit recovery.
+
+At candidate `d99b643`, the
+[cloud bootstrap smoke](https://github.com/suhasaitham22/Oryveta/actions/runs/48654663920)
+passed on GitHub-hosted Ubuntu: real root provisioning and unprivileged
+entrypoint, refusal of an uninitialized/malformed handoff, real pinned-image
+Docker preflight, and private access-only credential materialization. The
+coordinator CLI also refused a host without Railway deployment identity.
+Synthetic credentials exercised handoff only; no Auth or Groq inference was
+claimed from that smoke. The existing credential-free repair/reverification
+smoke passed too.
+
+[Real Supabase/browser integration](https://github.com/suhasaitham22/Oryveta/actions/runs/48654663821)
+passed with the new demand RPC and transactional authorization/lease-clock
+regressions. The first Python matrix found a wrapped-stream private-log
+capture bug and two fixture errors; the capture now redirects both Python
+streams and child process file descriptors. Current full-suite results are
+attached to the PR rather than inferred from the bootstrap pass.
+
+**Activation remains blocked:** no Railway/Groq account credential handoff,
+live provider qualification, deployed continuous worker or production Evolve
+schema rollout was performed. The production execution-off profile remains
+unchanged. The public website, Supabase collaboration and Git delivery remain
+separate from this unactivated execution service.
+
 ## Cloud inference implementation and cloud-CI proof — 2026-12-10
 
 [PR #61](https://github.com/suhasaitham22/Oryveta/pull/61) adds real Groq HTTP

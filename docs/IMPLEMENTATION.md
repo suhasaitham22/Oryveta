@@ -79,6 +79,15 @@ The credential file is a JSON object in a protected regular file:
 
 `supabase_url` must be a bare origin; plain `http` is accepted only for a loopback test stack. `anon_key` is accepted as an alias for `publishable_key`. `project_id` is optional and only supplies the default for `--project`. The worker also stores `access_token` and `expires_at` in this file after each refresh. A symlink, or any file with group or world permission bits, is refused: use `chmod 600`. **The service-role key never appears here and is never used by the worker**; its authority is an ordinary Auth session plus one enabled `project_workers` row.
 
+Cloud VM handoff uses the explicit alternative `session_kind: "access_only"`.
+It requires `access_token` and a positive finite `expires_at` and forbids the
+`refresh_token` key entirely, including null/empty values. Expiry or a 401/403
+stops that worker without a refresh request or credential rewrite. Existing
+files without `session_kind` remain refreshable; new persisted rotations state
+`session_kind: "refreshable"`. The cloud supervisor retains the refreshable
+session and hands only the short-lived token to its disposable VM; see
+[cloud provisioning and recovery](OPERATIONS.md#disposable-railway-cloud-worker).
+
 ```bash
 export ORYVETA_WORKER_CREDENTIALS=/etc/oryveta/worker-credentials.json
 python -m oryveta_engine.factory_runtime --once

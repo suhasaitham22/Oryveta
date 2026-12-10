@@ -23,6 +23,15 @@ public-repository GitHub Actions runners as project CI, never as production
 hosting. Historical local results below remain dated evidence, not permission
 to restart local services. [Current results and blockers](STATUS.md).
 
+The Railway coordinator, disposable VM bootstrap and access-only credential
+handoff are implemented in source; the
+[operator runbook](OPERATIONS.md#disposable-railway-cloud-worker) defines their
+configuration, Free-entitlement gate and recovery procedure. The coordinator
+uses the documented GraphQL and sandbox HTTP APIs from Python rather than
+adding a second runtime or queue. Cloud CI can prove bootstrap and Docker
+admission without account credentials; it cannot prove actual Railway API
+access, allowance fit or successful Groq inference.
+
 ## Required operating behavior
 
 The browser may close while an approved task continues. A lightweight cloud coordinator must persist status, authorizations, job leases and evidence — that coordinator is deployed (Supabase durable analysis control plane). **Continuous autonomous execution still needs an online independent worker**, with explicit resource limits, and no such worker is hosted. No free provider guarantees limitless tasks, persistent GPU usage, or enterprise SLAs.

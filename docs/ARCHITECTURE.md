@@ -20,6 +20,15 @@ Keep three replaceable planes: **control**, **intelligence**, and **execution**.
 
 **Reviewed Evolve (source; cloud deployment pending):** Pydantic AI supplies typed, read-only planning/reviewer/audit/learning roles over an explicitly selected provider. Ollama pins installed weights; Groq uses a fixed HTTPS origin, a private key-file reference and an honest provider/model identity rather than a fabricated weights digest. Both retain shared budgets and the same protected verifier, with no provider fallback. PostgreSQL admits stages, registers private artifacts and requires exact-candidate human approval. Current operator policy requires cloud-only execution; source support and cloud CI do not prove live Groq qualification or production worker availability.
 
+**Cloud execution lifecycle (source; activation pending):**
+`cloud_supervisor` reads the registered-worker-only demand hint from Supabase
+and provisions one Railway Free VM per attempt. `cloud_worker` runs the same
+Evolve worker and verifier with an access-only Auth token. Refreshable sessions,
+provider-control credentials and retained private evidence stay on the
+coordinator's persistent volume. A creation/cleanup journal prevents ambiguous
+retries; no new work authority or queue is introduced. See
+[deployment and recovery](OPERATIONS.md#disposable-railway-cloud-worker).
+
 ## Planned production control plane
 
 - Retain the existing React/shadcn UI and Python/FastAPI engineering code; do not rewrite runtimes to add the factory.

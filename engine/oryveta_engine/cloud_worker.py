@@ -617,7 +617,11 @@ def _captured_output(path: Path):
         sys.stderr.flush()
         os.dup2(descriptor, 1)
         os.dup2(descriptor, 2)
-        yield
+        # Embedded callers may wrap Python's streams around descriptors other
+        # than 1/2. Redirect both layers; children still inherit the private FDs.
+        with os.fdopen(os.dup(descriptor), "w", encoding="utf-8", buffering=1) as stream:
+            with contextlib.redirect_stdout(stream), contextlib.redirect_stderr(stream):
+                yield
     finally:
         with contextlib.suppress(ValueError, OSError):
             sys.stdout.flush()

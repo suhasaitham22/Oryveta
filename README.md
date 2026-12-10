@@ -8,6 +8,8 @@ Oryveta is an open-source workspace for small teams maintaining existing code. D
 
 **Current deployment work is free-cloud-only.** Source includes opt-in Groq inference for repair and Reviewed Evolve, but provider signup, a qualified cloud execution host and a successful live canary remain prerequisites. No Mac runtime or paid/local fallback is authorized. Current validation runs in cloud CI; [provider setup and limitations](docs/MODEL-GATEWAY.md#groq-inference-for-repair-and-reviewed-evolve) distinguish implemented code from production operation.
 
+The source now also includes a [Railway Free cloud worker lifecycle](docs/OPERATIONS.md#disposable-railway-cloud-worker): one disposable VM per attempt, short-lived worker credentials, guarded cleanup and private evidence retention. It reuses Supabase and the existing Docker verifier. This does **not** activate production or establish a live Railway/Groq qualification.
+
 **One goal, in order:** an AI software factory in which agents plan, implement and test changes, while people review results and approve publishing. The route to it is deliberately sequential — **verifiable maintenance changes on an existing codebase first**, the broader factory (custom application generation, hosted execution, publication, on-call, learning) afterwards, each stage gated on evidence rather than intent. The complete agent workflow is still in development and the hosted site does not run it; the capabilities below describe what can be used now.
 
 ### [Open Oryveta — https://oryveta.vercel.app](https://oryveta.vercel.app)
