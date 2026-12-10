@@ -70,11 +70,11 @@ ARTIFACT_LIMITS: dict[str, int] = {
 }
 MAX_GOAL_BYTES = 4000
 
-# A review rejection or a failed controller-owned contract is a verdict about
-# this work item, not an infrastructure hiccup, so it is never retried.
+# Work verdicts are terminal. Provider credential/quota refusals also need
+# operator action or restored capacity, not an immediate duplicate attempt.
 NONRETRYABLE_CODES = frozenset({
     "review_rejected", "verification_failed", "invalid_baseline", "not_reproduced", "no_change",
-    "process_rejected",
+    "process_rejected", "model_credentials", "model_quota",
 })
 
 HEX64 = re.compile(r"[0-9a-f]{64}")
