@@ -14,7 +14,11 @@ export default function Reveal({
   useEffect(() => {
     const node = host.current;
     if (!node) return;
-    if (typeof IntersectionObserver !== "function") {
+    if (
+      window.CSS?.supports?.("animation-timeline: view()") ||
+      window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ||
+      typeof IntersectionObserver !== "function"
+    ) {
       node.dataset.revealed = "true";
       return;
     }

@@ -10,6 +10,8 @@ dependencies = [
     "scikit-learn>=1.4,<2",
     "pydantic>=2.13,<3",
     "pydantic-ai-slim==2.67.0",
+    "pyyaml>=6.0.2,<7",
+    "pymongo>=4.10,<5",
 ]
 
 [project.optional-dependencies]

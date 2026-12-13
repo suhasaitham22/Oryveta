@@ -32,6 +32,7 @@
 | [IDENTITY-WORKSPACES.md](IDENTITY-WORKSPACES.md) | Hosted sign-in, workspace onboarding, RLS boundaries, setup and launch gates |
 | [API.md](API.md) | Local MVP versus planned API contracts |
 | [AGENT-HARNESS.md](AGENT-HARNESS.md) | Context compiler, models, router, tools, worker, verified patch loop and Rust options |
+| [OPEN-FACTORY-SPEC.md](OPEN-FACTORY-SPEC.md) | Open Factory Spec v0.1 loader, Start New runtime, BYO worker pool, and Atlas/Voyage store |
 | [MODEL-GATEWAY.md](MODEL-GATEWAY.md) | Opt-in local Ollama model adapter, strict request contract, owner-scoped daily token budget |
 | [EVOLVE-PATCH-PREVIEW.md](EVOLVE-PATCH-PREVIEW.md) | Read-only patch proposal, bounded diffs, stale-source checks and review gates |
 | [EVALUATION.md](EVALUATION.md) | Internal Arena, Kaggle, unbiased benchmarks, self-learning and hypothesis graph |

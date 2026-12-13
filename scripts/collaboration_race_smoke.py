@@ -248,13 +248,13 @@ def open_projects(page) -> None:
 
 
 def open_workspace_settings(page) -> None:
-    sidebar_link(page, "Workspaces").click()
-    expect(page.get_by_role("heading", name="Your space, your standards.", level=1)).to_be_visible(
+    sidebar_link(page, "Settings").click()
+    expect(page.get_by_role("heading", name="Workspace settings", level=1)).to_be_visible(
         timeout=15000)
 
 
 def site_link(page, label: str):
-    return page.get_by_role("navigation", name="Primary navigation").get_by_role(
+    return page.get_by_role("banner").get_by_role(
         "link", name=label, exact=True)
 
 
@@ -271,7 +271,7 @@ def leave_workspace_route(page) -> None:
 def enter_workspace_route(page) -> None:
     """Mount a new workspace page instance through in-application navigation."""
     site_link(page, "Workspace").click()
-    expect(sidebar_link(page, "Workspaces")).to_be_visible(timeout=15000)
+    expect(sidebar_link(page, "Settings")).to_be_visible(timeout=15000)
 
 
 def count_mount_reads(page) -> int:

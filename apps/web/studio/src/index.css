@@ -15,17 +15,17 @@
 
 /* Shared orbital studio palette for public and product surfaces. */
 :root {
-  --ink: #151923;
-  --ink-deep: #0f131d;
-  --muted: #5f6676;
-  --faint: #626d80;
-  --accent: #385ce3;
-  --accent-strong: #2a47c2;
-  --accent-soft: #eef1fe;
-  --accent-line: #c7d2fa;
-  --border: #e1e5ec;
-  --border-strong: #ced4e0;
-  --canvas: #f7f8fc;
+  --ink: #102824;
+  --ink-deep: #0b211e;
+  --muted: #526662;
+  --faint: #526661;
+  --accent: #006d5b;
+  --accent-strong: #005447;
+  --accent-soft: #e1f8ef;
+  --accent-line: #9ddac7;
+  --border: #dce6e2;
+  --border-strong: #c3d3cd;
+  --canvas: #f8fbfa;
   --surface: #ffffff;
   --on-accent: #ffffff;
   --positive: #0f7357;
@@ -34,9 +34,9 @@
   --critical-soft: #fef4f6;
   --page-gutter: clamp(20px, 3vw, 48px);
   --site-header-height: 68px;
-  --panel-radius: 14px;
-  --shadow-raised: 0 1px 2px #15192308, 0 10px 30px #1519230a;
-  --shadow-float: 0 1px 2px #1519230a, 0 18px 48px #15192314;
+  --panel-radius: 18px;
+  --shadow-raised: 0 1px 2px #10282408, 0 10px 30px #1028240a;
+  --shadow-float: 0 1px 2px #1028240a, 0 18px 48px #10282414;
   color-scheme: light;
   color: var(--ink);
   background: var(--canvas);
@@ -59,7 +59,7 @@ button:disabled { cursor: not-allowed; }
 }
 button, a, input, select, summary { -webkit-tap-highlight-color: transparent; }
 svg { flex-shrink: 0; }
-::selection { background: #d8e0fd; color: var(--ink); }
+::selection { background: #b5f3de; color: var(--ink); }
 [id] { scroll-margin-top: calc(var(--site-header-height) + 28px); }
 
 /* One focus treatment everywhere: a cobalt ring that stays legible on white, on

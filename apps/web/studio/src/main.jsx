@@ -4,4 +4,5 @@ import App from "./App.jsx";
 import "@fontsource-variable/geist";
 import "./index.css";
 import "./pages.css";
+import "./factory.css";
 createRoot(document.getElementById("root")).render(<React.StrictMode><App /></React.StrictMode>);

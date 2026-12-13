@@ -25,7 +25,7 @@ export const plans = [
       "Your own model and runner are required",
       "Hosted agent runs are not available",
     ],
-    cta: { to: "/workspace", label: "Open a free workspace" },
+    cta: { to: "/workspace", label: "Open workspace" },
     note: "Preview capacity is limited. No uptime or perpetual free-hosting promise; no payment is required.",
   },
   {

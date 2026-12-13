@@ -79,20 +79,37 @@ def save_json(path, payload):
 
 
 def validate_config(data):
-    required = {"schema_version", "stage", "project_id", "railway_project_id",
-                "railway_environment_id", "railway_workspace_id", "railway_service_id",
-                "app_commit", "runner_pull_ref", "spec", "groq_free_confirmed",
-                "groq_zero_retention_confirmed", "max_run_seconds", "poll_seconds"}
-    if not isinstance(data, dict) or set(data) != required:
+    base_required = {
+        "schema_version", "stage", "railway_project_id",
+        "railway_environment_id", "railway_workspace_id", "railway_service_id",
+        "app_commit", "runner_pull_ref", "spec", "groq_free_confirmed",
+        "groq_zero_retention_confirmed", "max_run_seconds", "poll_seconds",
+    }
+    if not isinstance(data, dict) or type(data.get("schema_version")) is not int:
         raise CloudError("cloud_config_invalid")
-    if (type(data["schema_version"]) is not int or data["schema_version"] != 1
-            or data["stage"] not in {"dev", "production"}
+    schema_version = data["schema_version"]
+    if schema_version == 1:
+        required = base_required | {"project_id"}
+        if set(data) != required:
+            raise CloudError("cloud_config_invalid")
+    elif schema_version == 2:
+        required = base_required | {"multi_project"}
+        if set(data) - (required | {"project_id"}) or required - set(data):
+            raise CloudError("cloud_config_invalid")
+        if data["multi_project"] is not True:
+            raise CloudError("cloud_config_invalid")
+    else:
+        raise CloudError("cloud_config_invalid")
+    if (data["stage"] not in {"dev", "production"}
             or data["groq_free_confirmed"] is not True
             or data["groq_zero_retention_confirmed"] is not True):
         raise CloudError("cloud_policy_refused")
     try:
-        for key in ("project_id", "railway_project_id", "railway_environment_id",
-                    "railway_workspace_id", "railway_service_id"):
+        uuid_fields = ("railway_project_id", "railway_environment_id",
+                       "railway_workspace_id", "railway_service_id")
+        if "project_id" in data and data["project_id"] is not None:
+            uuid_fields = ("project_id",) + uuid_fields
+        for key in uuid_fields:
             if str(UUID(data[key])) != data[key]:
                 raise ValueError()
         if not re.fullmatch(r"[0-9a-f]{40}", data["app_commit"]):
@@ -157,11 +174,22 @@ class Supervisor:
         self.blocked = root / "blocked.json"
         self.health = {"status": "starting", "reason": "startup"}
         self.stopping = threading.Event()
+        self._active_project_id = None
 
     def demand(self):
+        if self.config.get("multi_project"):
+            project_id = self.client.rpc("next_pending_evolve_project", {})
+            if project_id is None:
+                self._active_project_id = None
+                return False
+            if not isinstance(project_id, str) or not project_id:
+                raise CloudError("cloud_demand_invalid")
+            self._active_project_id = project_id
+            return True
         pending = self.client.rpc("evolve_work_pending", {"p_project_id": self.config["project_id"]})
         if type(pending) is not bool:
             raise CloudError("cloud_demand_invalid")
+        self._active_project_id = self.config["project_id"] if pending else None
         return pending
 
     def export(self, sandbox_id, run_id):
@@ -259,7 +287,8 @@ class Supervisor:
             credentials = self.client.credentials
             if credentials.expires_at - time.time() < self.config["max_run_seconds"] + 900:
                 raise CloudError("cloud_session_too_short")
-            payload = {"schema_version": 1, "project_id": self.config["project_id"],
+            target_project_id = self._active_project_id or self.config["project_id"]
+            payload = {"schema_version": 1, "project_id": target_project_id,
                        "supabase_url": credentials.supabase_url,
                        "publishable_key": credentials.publishable_key,
                        "access_token": token, "expires_at": credentials.expires_at,
@@ -339,9 +368,12 @@ def main(argv=None):
             host_guard(config)
             read_api_key(str(ROOT / "groq.key"))
             credentials = WorkerCredentials.load(DEFAULT_CREDENTIALS)
-            if (credentials.session_kind != "refreshable" or credentials.project_id != config[
-                    "project_id"] or not re.fullmatch(r"https://[a-z0-9]{20}\.supabase\.co",
-                                                       credentials.supabase_url)):
+            project_ok = (credentials.project_id == config.get("project_id")
+                          if not config.get("multi_project")
+                          else credentials.project_id in {None, "", config.get("project_id")})
+            if (credentials.session_kind != "refreshable" or not project_ok
+                    or not re.fullmatch(r"https://[a-z0-9]{20}\.supabase\.co",
+                                        credentials.supabase_url)):
                 raise CloudError("cloud_credentials_invalid")
             railway = Railway(private_read(ROOT / "railway_project_token", 4096).decode(),
                               private_read(ROOT / "railway_workspace_token", 4096).decode(),

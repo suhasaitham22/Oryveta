@@ -111,10 +111,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "name": "Oryveta", "version": "0.1.0"}
 
     @app.get("/auth/github")
-    def github_login():
+    def github_login(studio: bool = False):
         if not settings.github_enabled:
             raise HTTPException(503, "GitHub OAuth is not configured")
-        state = secrets.token_urlsafe(32)
+        state = ("studio." if studio else "") + secrets.token_urlsafe(32)
         with app.state.db.connect() as conn:
             conn.execute("INSERT INTO oauth_states(state_hash,expires_at) VALUES(?,?)",
                          (hash_token(state), time.time() + 600))
@@ -169,7 +169,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 (user_id, github_id, user["login"], user.get("name") or user["login"],
                  user.get("avatar_url") or "", time.time()))
         session = new_session(app.state.db, user_id)
-        response = RedirectResponse("/", status_code=303)
+        response = RedirectResponse("/studio/?studio-login=1" if state.startswith("studio.") else "/", status_code=303)
         response.delete_cookie("oryveta_oauth_state")
         response.set_cookie("oryveta_session", session, httponly=True,
                             secure=settings.cookie_secure, samesite="lax", max_age=SESSION_MAX_AGE)
@@ -642,6 +642,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if not index.is_file():
             return studio_unavailable()
         return FileResponse(index)
+
+    @app.get("/studio/favicon.svg")
+    def studio_favicon():
+        icon = studio_dist / "favicon.svg"
+        if not icon.is_file():
+            return studio_unavailable()
+        return FileResponse(icon)
 
     @app.get("/studio/demo-stories.json")
     def studio_manifest():

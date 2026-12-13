@@ -460,3 +460,22 @@ def test_human_approval_before_worker_readback_keeps_service_available(tmp_path)
     assert service.once() is True
     assert service.railway.destroyed == ["owned"]
     assert not service.blocked.exists()
+
+
+def test_multi_project_v2_config_and_demand(tmp_path):
+    v2 = dict(config())
+    v2["schema_version"] = 2
+    v2["multi_project"] = True
+    v2.pop("project_id")
+    assert cloud.validate_config(v2)["multi_project"] is True
+    v2_invalid = dict(v2, multi_project=False)
+    with pytest.raises(CloudError):
+        cloud.validate_config(v2_invalid)
+    service = supervisor(tmp_path)
+    service.config = v2
+    service.client.rpc = lambda name, _p: PROJECT if name == "next_pending_evolve_project" else False
+    assert service.demand() is True
+    assert service._active_project_id == PROJECT
+    service.client.rpc = lambda _name, _p: None
+    assert service.demand() is False
+

@@ -1,0 +1,55 @@
+{
+  "config": {
+    "schema_version": 2,
+    "stage": "production",
+    "multi_project": true,
+    "railway_project_id": "<railway-project-uuid>",
+    "railway_environment_id": "<railway-environment-uuid>",
+    "railway_workspace_id": "<railway-workspace-uuid>",
+    "railway_service_id": "<railway-service-uuid>",
+    "app_commit": "<40-char-git-sha-from-main>",
+    "runner_pull_ref": "python@sha256:<pinned-linux-amd64-digest>",
+    "groq_free_confirmed": true,
+    "groq_zero_retention_confirmed": true,
+    "max_run_seconds": 900,
+    "poll_seconds": 30,
+    "spec": {
+      "schema_version": 1,
+      "model": {
+        "provider": "groq",
+        "name": "openai/gpt-oss-20b"
+      },
+      "runner": {
+        "image": "sha256:<pinned-runner-image-id>"
+      },
+      "read_paths": ["README.md"],
+      "write_paths": ["README.md"],
+      "development_checks": [
+        {
+          "name": "smoke",
+          "argv": ["python", "-m", "pytest", "-q"],
+          "stdin": "",
+          "expected_json": {"passed": true},
+          "kind": "regression"
+        }
+      ],
+      "acceptance_checks": [
+        {
+          "name": "preserve",
+          "argv": ["python", "-m", "pytest", "-q"],
+          "stdin": "",
+          "expected_json": {"passed": true},
+          "kind": "preserve"
+        }
+      ]
+    }
+  },
+  "credentials": {
+    "supabase_url": "https://nydtmiseclkwauiepqxn.supabase.co",
+    "publishable_key": "<supabase-publishable-key>",
+    "refresh_token": "<dedicated-factory_worker-refresh-token>"
+  },
+  "groq_key": "<groq-free-api-key>",
+  "railway_project_token": "<railway-project-token>",
+  "railway_workspace_token": "<railway-workspace-token>"
+}
