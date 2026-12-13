@@ -315,7 +315,9 @@ def exercise(connection: dict, evidence: Path):
                 pages[0].get_by_role("button", name="Sign out", exact=True).click()
                 expect(pages[0].get_by_role("button", name="Sign out", exact=True)).to_have_count(0)
                 pages[0].goto(f"{ORIGIN}/workspace/projects")
-                expect(pages[0].get_by_role("button", name="Return to sign in", exact=True)).to_be_visible()
+                expect(pages[0]).to_have_url(f"{ORIGIN}/sign-in?next=%2Fworkspace%2Fprojects")
+                expect(pages[0].get_by_label("Your work email")).to_be_visible()
+                expect(pages[0].locator(".workspace-shell")).to_have_count(0)
                 expect(pages[0].get_by_text(project_name, exact=True)).to_have_count(0)
                 assert not browser_errors, browser_errors
                 if os.environ.get("VITE_ORYVETA_EXECUTION_ENABLED") == "false":
