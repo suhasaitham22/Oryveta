@@ -69,7 +69,7 @@ def test_atlas_config_dev_and_prod_isolation():
     assert AtlasConfig.from_env({}) is None
     dev = AtlasConfig.from_env({
         "ORYVETA_STAGE": "dev",
-        "ORYVETA_MONGODB_URI": "mongodb+srv://user:pass@oryveta-dev-m0.cc9dh0k.mongodb.net",
+        "ORYVETA_MONGODB_URI": "mongodb+srv://user:pass@dev-cluster.example.mongodb.net",
     })
     assert dev is not None
     assert dev.stage == "dev"
@@ -77,7 +77,7 @@ def test_atlas_config_dev_and_prod_isolation():
 
     prod = AtlasConfig.from_env({
         "ORYVETA_STAGE": "production",
-        "ORYVETA_MONGODB_URI": "mongodb+srv://user:pass@oryveta-prod-m0.le9ylgy.mongodb.net",
+        "ORYVETA_MONGODB_URI": "mongodb+srv://user:pass@prod-cluster.example.mongodb.net",
     })
     assert prod is not None
     assert prod.stage == "prod"
@@ -130,7 +130,7 @@ def test_atlas_store_trace_and_vector_search_fallback():
 
     cfg = AtlasConfig(
         stage="dev",
-        mongodb_uri="mongodb+srv://u:p@oryveta-dev-m0.cc9dh0k.mongodb.net",
+        mongodb_uri="mongodb+srv://u:p@dev-cluster.example.mongodb.net",
         database="oryveta_dev",
         voyage_api_key="va-synthetic-key-123456",
     )
@@ -172,7 +172,7 @@ def test_atlas_vector_search_success_and_error_branches():
 
     cfg = AtlasConfig(
         stage="prod",
-        mongodb_uri="mongodb+srv://u:p@oryveta-prod-m0.le9ylgy.mongodb.net",
+        mongodb_uri="mongodb+srv://u:p@prod-cluster.example.mongodb.net",
         database="oryveta_prod",
         voyage_api_key="va-synthetic-key-123456",
     )
