@@ -4,14 +4,14 @@
 
 .workspace-shell,
 .mobile-workspace-nav {
-  --rail: #11151f;
-  --rail-raised: #171c28;
-  --rail-line: #272d3b;
-  --rail-text: #9aa2b5;
-  --rail-text-strong: #f5f7fb;
-  --rail-icon: #767f95;
-  --rail-hover: #1d2331;
-  --rail-focus: #8ea4ff;
+  --rail: #ffffff;
+  --rail-raised: #eff8f4;
+  --rail-line: #dfe9e4;
+  --rail-text: #50625e;
+  --rail-text-strong: #112e27;
+  --rail-icon: #607770;
+  --rail-hover: #f1f7f4;
+  --rail-focus: #006d5b;
 }
 
 /* ---------------------------------------------------------------- shell + rail */
@@ -35,8 +35,6 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-/* The rail is dark, so the shared cobalt ring is lifted to a periwinkle that keeps
-   a visible focus outline against near-black. */
 .workspace-sidebar :focus-visible,
 .mobile-workspace-nav :focus-visible {
   outline-color: var(--rail-focus);
@@ -107,11 +105,11 @@
 .workspace-nav-item:hover { background: var(--rail-hover); color: var(--rail-text-strong); }
 .workspace-nav-item:hover svg { color: var(--rail-text-strong); }
 .workspace-nav-item.active {
-  background: var(--accent);
-  color: var(--on-accent);
-  font-weight: 500;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-weight: 600;
 }
-.workspace-nav-item.active svg { color: var(--on-accent); }
+.workspace-nav-item.active svg { color: var(--accent); }
 .sidebar-base { margin-top: auto; padding-top: 28px; }
 .sidebar-note {
   padding: 15px 14px;
@@ -129,13 +127,13 @@
 }
 .sidebar-note p {
   margin-top: 6px;
-  color: #848da3;
+  color: var(--rail-text);
   font-size: 12px;
   line-height: 1.65;
 }
 .sidebar-base .workspace-nav-item { margin-top: 8px; }
 
-.mobile-menu-trigger { display: none; }
+ .workspace-sidebar .mobile-public-links { display:none }
 .mobile-workspace-nav {
   width: min(316px, 88vw);
   max-width: none;
@@ -193,7 +191,7 @@
   border: 1px solid var(--accent-line);
   border-radius: 10px;
   background: var(--accent-soft);
-  color: #2c3c78;
+  color: var(--accent-strong);
   font-size: 13px;
   line-height: 1.65;
 }
@@ -459,105 +457,6 @@ h3.panel-subhead {
   -webkit-line-clamp: 2;
 }
 
-.overview-journeys { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
-.journey-card {
-  position: relative;
-  display: grid;
-  align-content: start;
-  overflow: hidden;
-  padding: 30px;
-  border: 1px solid var(--border);
-  border-radius: var(--panel-radius);
-  background: var(--surface);
-  box-shadow: var(--shadow-raised);
-  text-align: left;
-  transition: border-color .18s, box-shadow .18s, transform .18s;
-}
-.journey-card::after {
-  content: "";
-  position: absolute;
-  inset: 0 0 auto;
-  height: 3px;
-  background: linear-gradient(90deg, var(--accent), #93a7f4);
-  opacity: 0;
-  transition: opacity .18s;
-}
-.journey-card:hover {
-  border-color: var(--accent-line);
-  box-shadow: var(--shadow-float);
-  transform: translateY(-2px);
-}
-.journey-card:hover::after { opacity: 1; }
-.journey-card:active { transform: none; box-shadow: var(--shadow-raised); }
-.journey-card:has(.journey-card-action:focus-visible) {
-  border-color: var(--accent);
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
-}
-.journey-card-action {
-  display: inline;
-  color: inherit;
-  font: inherit;
-  letter-spacing: inherit;
-  text-align: left;
-}
-/* Covers the card so the whole surface activates the single heading button. */
-.journey-card-action::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: var(--panel-radius);
-}
-.journey-card-action:focus-visible { outline: none; }
-.journey-card-top { display: flex; align-items: center; justify-content: space-between; }
-.feature-icon {
-  display: grid;
-  place-items: center;
-  width: 46px;
-  height: 46px;
-  border: 1px solid var(--accent-line);
-  border-radius: 13px;
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-.card-number {
-  color: #dde1ea;
-  font-size: 34px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -.04em;
-  line-height: 1;
-}
-.journey-card h2 {
-  margin-top: 30px;
-  font-family: var(--font-display);
-  font-size: 27px;
-  font-weight: 600;
-  letter-spacing: -.03em;
-  line-height: 1.15;
-}
-.journey-card p {
-  max-width: 44ch;
-  margin-top: 12px;
-  color: var(--muted);
-  font-size: 14px;
-  line-height: 1.7;
-}
-.journey-card-link {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  margin-top: 24px;
-  color: var(--accent);
-  font-size: 14px;
-  font-weight: 600;
-}
-.has-open-work .journey-card { padding: 24px; }
-.has-open-work .journey-card h2 { margin-top: 22px; font-size: 23px; }
-.has-open-work .feature-icon { width: 40px; height: 40px; border-radius: 11px; }
-.has-open-work .card-number { font-size: 28px; }
-.has-open-work .journey-card-link { margin-top: 20px; }
-
 .overview-bottom {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, .9fr);
@@ -664,7 +563,7 @@ h3.panel-subhead {
   font-weight: 500;
   transition: color .16s, border-color .16s, background-color .16s;
 }
-.journey-tab-list [role="tab"]:hover { background: #eceff6; color: var(--ink); }
+.journey-tab-list [role="tab"]:hover { background: #f1f0eb; color: var(--ink); }
 .journey-tab-list [role="tab"][data-state="active"] {
   border-bottom-color: var(--accent);
   background: transparent;
@@ -1160,7 +1059,7 @@ h3.panel-subhead {
   height: 46px;
   flex-shrink: 0;
   border-radius: 13px;
-  background: #eceff6;
+  background: #f1f0eb;
   color: var(--muted);
 }
 .run-heading h3 { font-size: 20px; font-weight: 600; letter-spacing: -.022em; }
@@ -1243,7 +1142,7 @@ h3.panel-subhead {
 .run-running .run-icon { background: var(--accent); color: var(--on-accent); }
 .run-succeeded .run-icon { background: var(--positive-soft); color: var(--positive); }
 .run-failed .run-icon { background: var(--critical-soft); color: var(--critical); }
-.run-canceled .run-icon { background: #eceff6; color: var(--muted); }
+.run-canceled .run-icon { background: #f1f0eb; color: var(--muted); }
 /* The only looping animation in the product, and it runs only while the engine
    actually reports a running job. */
 .is-working svg { animation: working 1.5s linear infinite; }
@@ -1269,7 +1168,7 @@ h3.panel-subhead {
 .lifecycle-tasks .task-active {
   border-color: var(--accent-line);
   background: var(--accent-soft);
-  color: #2c3c78;
+  color: var(--accent-strong);
 }
 .lifecycle-tasks .task-active strong { color: var(--accent); }
 .lifecycle-tasks .task-stopped { background: var(--critical-soft); color: var(--critical); }
@@ -1492,9 +1391,8 @@ h3.panel-subhead {
   .chat-thread { min-height: 0; }
 }
 @media (max-width: 850px) {
-  .mobile-menu-trigger { display: inline-flex; min-height: 44px; }
+
   .workspace-sidebar { display: none; }
-  .workspace-controls,
   .workspace-controls.has-workspace-switch {
     display: flex;
     justify-content: space-between;
@@ -1515,9 +1413,6 @@ h3.panel-subhead {
   .open-work-row { flex-wrap: wrap; gap: 12px; }
   .open-work-copy { flex-basis: calc(100% - 54px); }
   .open-work-row .row-link { margin-left: 58px; }
-  .overview-journeys { grid-template-columns: 1fr; gap: 14px; }
-  .journey-card, .has-open-work .journey-card { padding: 22px; }
-  .journey-card h2, .has-open-work .journey-card h2 { margin-top: 22px; font-size: 23px; }
   .overview-bottom { grid-template-columns: 1fr; gap: 26px; margin-top: 34px; padding-top: 30px; }
   .journey-tab-list { gap: 0; }
   .journey-tab-list [role="tab"] { flex: 1; gap: 6px; padding-inline: 6px; justify-content: center; }
@@ -1544,6 +1439,49 @@ h3.panel-subhead {
   .workspace-switch { min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .row-link:hover svg,
-  .journey-card:hover { transform: none; }
+  .row-link:hover svg {transform:none}
 }
+.workspace-shell{min-height:calc(100svh - var(--site-header-height))}
+.workspace-main .preview-ribbon{background:#edf5f2;border:none;color:#36534c;margin-top:4px;padding:11px 16px}
+.workspace-main .page-heading h1{font-size:clamp(32px,3.4vw,52px);line-height:1.08;text-wrap:balance;overflow-wrap:anywhere}
+.workspace-main .page-heading{margin-block:clamp(20px,3vw,40px) 26px}
+.workspace-main .page-heading p{color:var(--muted);margin-top:10px}
+.workspace-main :is(.surface-panel,.journey-guide,.chat-thread,.choice-column,.settings-layout,.brief-layout,.journey-heading>div,.open-work-copy,.artifact-stack){min-width:0;overflow-wrap:anywhere}
+.guest-access {text-align:center;overflow:hidden}
+.guest-access .factory{width:min(520px,100%);margin:0 auto 25px;mask-image:linear-gradient(90deg,transparent,black 26% 74%,transparent)}
+.guest-access>p:not([class]){margin-inline:auto;max-width:50ch}
+.workspace-main .overview-bottom{background:white;border:1px solid var(--border);padding:clamp(20px,3vw,42px);border-radius:22px;margin-top:24px}
+.workspace-main .journey-tab-list{width:fit-content;border:1px solid var(--border);background:#edf3f0;border-radius:16px;padding:4px}
+.workspace-main .journey-tab-list [role=tab]{border:0;border-radius:12px;min-height:44px;margin:0}
+.workspace-main .journey-tab-list [role=tab][data-state=active]{background:white;color:var(--accent);box-shadow:0 2px 6px #13291f14}
+.workspace-main .journey-guide{background:linear-gradient(155deg,var(--accent-soft),white);border-color:var(--accent-line);border-radius:18px}
+.journey-guide li>span.complete{border-radius:100px;background:var(--accent);color:white;padding-inline:4px;align-self:start}
+.workspace-main :is(input,textarea,select){border-radius:12px}
+.workspace-main :is(input,textarea,select):focus{outline-offset:1px;box-shadow:0 0 0 4px var(--accent-soft)}
+@media(max-width:680px){
+ .workspace-main .journey-tab-list{display:grid;grid-template-columns: .8fr 1fr 1.24fr;width:100%}
+ .workspace-main .journey-tab-list [role=tab]{font-size:13px;padding-inline:2px}
+ .workspace-main :is(input,textarea,select){font-size:16px}
+ .workspace-main .surface-panel{padding:20px}
+ .workspace-main .preview-ribbon{font-size:12px}
+}
+@media(max-width:430px){.journey-tab-list [role=tab] svg{display:none}.artifact-stack small{max-width:46%}}
+.workspace-streams{padding:0;gap:18px}
+.workspace-streams a{padding:clamp(20px,2.2vw,32px)}
+.workspace-streams h2{font-size:clamp(24px,2.3vw,34px)}
+.workspace-streams p{font-size:15px;margin-bottom:22px}
+.workspace-streams .factory{max-width:350px}
+.workspace-shell[data-page=new] .workspace-nav-item.active{background:#ffeddf;color:#983407}
+.workspace-shell[data-page=new] .workspace-nav-item.active svg{color:inherit}
+.demo-links{display:grid;align-content:center;gap:12px}
+.demo-links a{display:flex;align-items:center;gap:10px;border:1px solid var(--border);border-radius:14px;background:var(--canvas);font-weight:540;padding:14px 18px}
+.demo-links a:hover{color:var(--accent);border-color:var(--accent-line)}
+.demo-links a svg:last-child{margin-left:auto}
+.demo-links a:first-child svg:first-child{color:var(--accent)}
+.demo-links a:last-child svg:first-child{color:#ac3909}
+.workspace-shell .workspace-main{padding-top:4px}
+.workspace-sidebar .workspace-nav-item,.mobile-workspace-nav .workspace-nav-item{min-height:44px}
+.workspace-nav-item.active{box-shadow:inset 3px 0 currentColor}
+.workspace-main .journey-guide li>span{display:grid;place-items:center;width:28px;min-width:28px;height:28px;align-self:start;border:1px solid var(--accent-line);border-radius:50%;background:white}
+.workspace-main .journey-guide li>.complete{background:var(--accent);color:white}
+@media(min-width:851px) and (max-width:1020px){.workspace-streams{grid-template-columns:minmax(0,1fr)}}

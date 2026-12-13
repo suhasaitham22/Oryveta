@@ -1,3 +1,4 @@
+import Factory from "@/components/Factory.jsx";
 import React from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, ArrowUpRight, Check, Minus } from "lucide-react";
@@ -37,27 +38,20 @@ const questions = [
   },
 ];
 
-export default function Pricing() {
+export default function Pricing({ signedIn }) {
   return (
     <main id="main-content" tabIndex={-1} className="public-page pricing-page">
       <header className="page-hero section-container">
         <span className="section-label hero-rise">Pricing</span>
-        <h1 className="hero-rise hero-rise-2">
-          Free software.
-          <br />
-          Your compute.
-        </h1>
+        <h1 className="hero-rise hero-rise-2">Start for free.</h1>
         <p className="page-deck hero-rise hero-rise-3">
-          Start with free, open-source tools and a capacity-limited hosted
-          preview. Team is a proposed subscription for shared run review.
-          No hosted compute is included, and nothing is charged today.
+          Use the hosted preview for free or run Oryveta on your own hardware.
+          The Team plan is a proposal. There are no charges today.
         </p>
+        <Factory kind="pricing" />
       </header>
 
-      <section
-        className="plan-grid section-container"
-        aria-label="Plans"
-      >
+      <section className="plan-grid section-container" aria-label="Plans">
         {plans.map((plan, index) => (
           <Reveal
             as="article"
@@ -97,8 +91,9 @@ export default function Pricing() {
             </ul>
             <div className="plan-actions">
               <Button asChild variant={index === 0 ? "default" : "outline"}>
-                <Link to={plan.cta.to}>
-                  {plan.cta.label} <ArrowRight size={16} aria-hidden="true" />
+                <Link to={signedIn ? plan.cta.to : "/sign-in"}>
+                  {signedIn ? plan.cta.label : "Sign in to start free"}{" "}
+                  <ArrowRight size={16} aria-hidden="true" />
                 </Link>
               </Button>
             </div>
@@ -110,16 +105,13 @@ export default function Pricing() {
       <section className="pricing-evidence section-container">
         <Reveal className="pricing-evidence-copy">
           <span className="section-label">Before you decide</span>
-          <h2>Judge the work, not the pitch.</h2>
+          <h2>Explore a recorded repair.</h2>
           <p>
-            One recorded local run is published on this site as files: the
-            proposed patch, the checks that ran against it, the model digest
-            and the source hashes. It is a single synthetic example from a
-            local session, not current activity and not a customer result.
+            Review the patch, test results and source hashes from one synthetic
+            run on a local machine.
           </p>
           <Link className="text-link" to="/#local-example">
-            See the recorded example on the home page{" "}
-            <ArrowRight size={16} aria-hidden="true" />
+            View repair <ArrowRight size={16} aria-hidden="true" />
           </Link>
         </Reveal>
         <Reveal className="pricing-evidence-files" delay={80}>
@@ -130,19 +122,25 @@ export default function Pricing() {
             target="_blank"
             rel="noreferrer"
           >
-            Read the implementation <ArrowUpRight size={16} aria-hidden="true" />
+            Read the implementation{" "}
+            <ArrowUpRight size={16} aria-hidden="true" />
           </a>
         </Reveal>
       </section>
 
       <section className="pricing-faq section-container">
         <Reveal className="band-head">
-          <span className="section-label">Straight answers</span>
-          <h2>What you are and are not buying.</h2>
+          <span className="section-label">Pricing</span>
+          <h2>Frequently asked questions</h2>
         </Reveal>
         <div className="faq-list">
           {questions.map(({ q, a }, index) => (
-            <Reveal as="details" key={q} delay={index * 50} className="faq-item">
+            <Reveal
+              as="details"
+              key={q}
+              delay={index * 50}
+              className="faq-item"
+            >
               <summary>{q}</summary>
               <p>{a}</p>
             </Reveal>
@@ -153,16 +151,14 @@ export default function Pricing() {
       <section className="pricing-close section-container">
         <Reveal className="stage-note">
           <span className="section-label">Try Oryveta</span>
-          <h2>Start with a maintenance task.</h2>
+          <h2>Start with a brief.</h2>
           <p>
-            Plan a change in the workspace, then use the local setup guide for
-            checked repairs. Share feedback on the workflow or proposed price
-            through a public issue—without private code or credentials.
+            Plan a code change or a new application. Export your brief for free.
           </p>
           <div className="home-actions">
             <Button asChild size="lg">
-              <Link to="/workspace">
-                Open a free workspace{" "}
+              <Link to={signedIn ? "/workspace" : "/sign-in"}>
+                {signedIn ? "Open workspace" : "Sign in to start"}{" "}
                 <ArrowRight size={17} aria-hidden="true" />
               </Link>
             </Button>

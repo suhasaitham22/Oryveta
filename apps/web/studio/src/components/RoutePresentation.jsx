@@ -2,14 +2,14 @@ import { useEffect } from "react";
 import { useLocation } from "react-router-dom";
 
 const titles = {
-  "/": "Home",
+  "/": "The software factory",
   "/about": "About",
-  "/what-we-do": "What We Do",
+  "/what-we-do": "How it works",
   "/pricing": "Pricing",
   "/sign-in": "Sign in",
   "/workspace": "Workspace",
-  "/workspace/new": "Start New",
-  "/workspace/evolve": "Evolve",
+  "/workspace/new": "Build from scratch",
+  "/workspace/evolve": "Modernize code",
   "/workspace/settings": "Workspaces",
   "/workspace/projects": "Projects",
   "/workspace/chats": "Private chats",

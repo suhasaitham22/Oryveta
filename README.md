@@ -79,14 +79,14 @@ For the React Studio, Vite 7 requires Node **20.19+ or 22.12+** (CI uses Node 22
 ```bash
 npm --prefix apps/web/studio install
 npm --prefix apps/web/studio run check
-npm --prefix apps/web/studio run build       # guest-only dist/ unless explicitly configured
+npm --prefix apps/web/studio run build       # public pages only unless Supabase is configured
 npm --prefix apps/web/studio run build:local # self-hosted dist-local/
 ```
 
-Open `http://127.0.0.1:8000/studio/`, choose **Start New** or **Evolve**, open **Local run**, then choose **Sign in to local demo**. The browser and API must share the same origin/base URL; local demo sign-in is loopback-only and not permitted on public Vercel. `npm --prefix apps/web/studio run check` validates story/evidence contracts. Use `docker compose up --build` only with configured GitHub OAuth for non-demo sign-in. See [CI and quality gates](docs/QUALITY.md).
+Open `http://127.0.0.1:8000/studio/`, choose **Sign in**, then **Sign in to local demo**. Select **Modernize code** or **Build from scratch** in the workspace and open **Local run**. The browser and API must share the same origin/base URL; local demo sign-in is loopback-only and not permitted on public Vercel. `npm --prefix apps/web/studio run check` validates story/evidence contracts. Use `docker compose up --build` only with configured GitHub OAuth for non-demo sign-in. See [CI and quality gates](docs/QUALITY.md).
 
 There are only **Dev** and **Production** stages. Dev uses isolated local/CI
-Supabase for real integration checks and guest-only Vercel PR previews by
+Supabase for real integration checks and public-only Vercel PR previews by
 default; it never borrows production data. Protected merges deploy the existing
 production site through Vercel's Git integration with a reviewed public profile.
 No extra Supabase project or Vercel CLI token is required. Hosted execution

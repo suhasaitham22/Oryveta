@@ -4,17 +4,15 @@ import { ArrowUpRight } from "lucide-react";
 import Brand from "./Brand.jsx";
 import { EXAMPLE_RECORD_FILE, exampleAssetUrl } from "@/lib/localExample";
 
-export default function SiteFooter() {
+export default function SiteFooter({ signedIn }) {
   return (
     <footer className="site-footer">
       <div className="site-footer-inner section-container">
         <div className="footer-brand">
           <Brand />
           <p>
-            Scope a change, review the source and keep the record in one
-            workspace. Planning and source review work today; checked repairs
-            run on your own machine, and hosted agent runs are still being
-            built.
+            An open-source software factory for modernizing code and building
+            new applications.
           </p>
           <span className="status-tag">Apache-2.0 · self-hostable</span>
         </div>
@@ -23,7 +21,7 @@ export default function SiteFooter() {
             <h2>Explore</h2>
             <ul>
               <li>
-                <Link to="/what-we-do">What We Do</Link>
+                <Link to="/what-we-do">How it works</Link>
               </li>
               <li>
                 <Link to="/about">About</Link>
@@ -32,10 +30,9 @@ export default function SiteFooter() {
                 <Link to="/pricing">Pricing</Link>
               </li>
               <li>
-                <Link to="/workspace">Workspace</Link>
-              </li>
-              <li>
-                <Link to="/sign-in">Sign in</Link>
+                <Link to={signedIn ? "/workspace" : "/sign-in"}>
+                  {signedIn ? "Workspace" : "Sign in"}
+                </Link>
               </li>
             </ul>
           </div>
@@ -74,8 +71,10 @@ export default function SiteFooter() {
         </nav>
       </div>
       <div className="site-footer-base section-container">
-        <span>Oryveta · Scope the change. Check the code. Review the patch.</span>
-        <span>Starter templates and third-party licenses remain their own.</span>
+        <span>Oryveta · Software factory</span>
+        <span>
+          Starter templates and third-party licenses remain their own.
+        </span>
       </div>
     </footer>
   );

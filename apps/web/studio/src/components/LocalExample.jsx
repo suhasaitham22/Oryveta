@@ -5,7 +5,6 @@ import {
   Check,
   Download,
   FileDiff,
-  Hash,
   ScanSearch,
 } from "lucide-react";
 import {
@@ -27,7 +26,9 @@ const count = (value) =>
 
 export function ExampleDownloads({ compact = false }) {
   return (
-    <div className={compact ? "example-downloads compact" : "example-downloads"}>
+    <div
+      className={compact ? "example-downloads compact" : "example-downloads"}
+    >
       <a
         className="example-download"
         href={exampleAssetUrl(EXAMPLE_RECORD_FILE)}
@@ -133,16 +134,11 @@ export function LocalExampleRecord() {
       aria-label="Recorded local repair example"
     >
       <div className="example-record-head">
-        <span className="section-label">
-          <Hash size={15} aria-hidden="true" />
-          One recorded local run · synthetic example
-        </span>
-        <h2>A change you can read, and checks you can re-run.</h2>
+        <span className="section-label">03 / Recorded repair</span>
+        <h2>Inside a checked repair.</h2>
         <p>
-          This is a single stored session from the local command-line tool,
-          kept as a file in this site. It is not live activity, not a benchmark
-          and not a customer result. Download both files and compare them with
-          the script that produced them.
+          Review a proposed patch and its checks from one synthetic local run.
+          This example is a saved file, not live activity.
         </p>
       </div>
       {failed && (
@@ -164,7 +160,11 @@ export function LocalExampleRecord() {
               <figcaption>
                 <FileDiff size={15} aria-hidden="true" />
                 {record.title} · proposed patch
-                <span className="example-state">{record.status === "needs_review" ? "Needs review" : record.status}</span>
+                <span className="example-state">
+                  {record.status === "needs_review"
+                    ? "Needs review"
+                    : record.status}
+                </span>
               </figcaption>
               <pre tabIndex={0}>
                 <code>{record.patch}</code>
@@ -173,11 +173,16 @@ export function LocalExampleRecord() {
             <div className="example-checks">
               <h3>
                 Declared checks ·{" "}
-                {record.verification === "passed" ? "all passed" : record.verification}
+                {record.verification === "passed"
+                  ? "all passed"
+                  : record.verification}
               </h3>
               <ul>
                 {(record.checks || []).map(({ name, passed }) => (
-                  <li key={name} className={passed ? "check-pass" : "check-fail"}>
+                  <li
+                    key={name}
+                    className={passed ? "check-pass" : "check-fail"}
+                  >
                     {passed ? (
                       <Check size={14} aria-hidden="true" />
                     ) : (
@@ -189,13 +194,13 @@ export function LocalExampleRecord() {
                 ))}
               </ul>
               <p>
-                These checks were declared for this task and executed in a
-                network-disabled container after the edit. They bound the claim;
-                they do not prove the module is correct.
+                The local tool ran these checks in an isolated container. Review
+                the patch before applying it.
               </p>
             </div>
           </div>
-          <div className="example-record-side">
+          <details className="example-record-side">
+            <summary>Run details and limitations</summary>
             <dl className="example-facts">
               <div>
                 <dt>Run</dt>
@@ -224,7 +229,9 @@ export function LocalExampleRecord() {
               </div>
               {Object.entries(record.provenance || {}).map(([key, value]) => (
                 <div key={key}>
-                  <dt>{key.replace(/_sha256$/, "").replace(/_/g, " ")} sha256</dt>
+                  <dt>
+                    {key.replace(/_sha256$/, "").replace(/_/g, " ")} sha256
+                  </dt>
                   <dd>
                     <code className="example-hash">{value}</code>
                   </dd>
@@ -239,7 +246,7 @@ export function LocalExampleRecord() {
                 ))}
               </ul>
             </div>
-          </div>
+          </details>
         </div>
       )}
       <div className="example-record-foot">
@@ -251,7 +258,7 @@ export function LocalExampleRecord() {
             target="_blank"
             rel="noreferrer"
           >
-            Read the script that produced it
+            View source script
           </a>
         )}
       </div>

@@ -1,3 +1,4 @@
+import { workflows, WorkflowCards } from "@/components/Workflows.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
@@ -5,21 +6,18 @@ import {
   ArrowRight,
   ArrowUpRight,
   FolderGit2,
-  GitBranch,
   HardDrive,
   Layers3,
   LayoutDashboard,
-  Menu,
   MessageSquareText,
   Plus,
   ShieldCheck,
-  Sparkles,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { workspacePaths } from "@/components/SiteHeader.jsx";
+import { links, workspacePaths } from "@/components/SiteHeader.jsx";
 import {
   listWorkspaces,
   createWorkspace,
@@ -34,11 +32,10 @@ import "../workspace.css";
 
 const primaryNavigation = [
   ["overview", LayoutDashboard, "Overview"],
-  ["new", Sparkles, "Start New"],
-  ["evolve", GitBranch, "Evolve"],
+  ...workflows.map(({ page, icon, title }) => [page, icon, title]),
 ];
 const secondaryNavigation = [
-  ["workspace", Layers3, "Workspaces"],
+  ["workspace", Layers3, "Settings"],
   ["projects", FolderGit2, "Projects"],
   ["chats", MessageSquareText, "Private chats"],
   ["activity", Activity, "Activity"],
@@ -50,16 +47,17 @@ const cloudExecution = describeExecution({
   VITE_SUPABASE_URL: import.meta.env.VITE_SUPABASE_URL,
   VITE_SUPABASE_PUBLISHABLE_KEY: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
   VITE_ORYVETA_STAGE: import.meta.env.VITE_ORYVETA_STAGE,
-  VITE_ORYVETA_EXECUTION_ENABLED: import.meta.env.VITE_ORYVETA_EXECUTION_ENABLED,
+  VITE_ORYVETA_EXECUTION_ENABLED: import.meta.env
+    .VITE_ORYVETA_EXECUTION_ENABLED,
 });
 
 export default function Workspace({
+  mobileNav,
   user,
   preview,
   onExit,
   stories,
   selfHosted = false,
-  authConfigured,
   engine,
 }) {
   const location = useLocation();
@@ -80,7 +78,6 @@ export default function Workspace({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
-  const mobileNav = useRef(null);
   /* The workspace list, the selection and the settings drafts live in the
      provider above this route, so they outlive this page instance. One
      generation orders the read this page starts on mount against every read
@@ -221,44 +218,51 @@ export default function Workspace({
   function sidebar() {
     return (
       <>
-        <Link className="workspace-sidebar-title" to="/workspace">
+        <Link
+          className="workspace-sidebar-title"
+          to="/workspace"
+          onClick={() => mobileNav.current?.close()}
+        >
           <span className="rail-mark" aria-hidden="true">
             <Layers3 size={17} />
           </span>
           <span className="rail-id">
-            <strong>Your workspace</strong>
+            <strong>Workspace</strong>
             <span>
               {selfHosted
-                ? "Local engine edition"
-                : preview
-                  ? "Preview · not signed in"
-                  : active?.name || "No workspace yet"}
+                ? engine.user?.display_name || engine.user?.login
+                : active?.name || user?.email || "Your account"}
             </span>
           </span>
         </Link>
         <nav aria-label="Workspace navigation">
-          <div className="nav-group-label">Create & improve</div>
+          <div className="nav-group-label">Factory</div>
           {navItems(primaryNavigation)}
           <div className="nav-group-label">Your space</div>
-          {navItems(secondaryNavigation)}
+          {navItems(
+            selfHosted
+              ? secondaryNavigation.filter(([id]) => id === "activity")
+              : secondaryNavigation,
+          )}
         </nav>
         <div className="sidebar-base">
           <div className="sidebar-note">
             <ShieldCheck size={18} />
             <strong>
-              {selfHosted
-                ? "Self-hosted engine"
-                : preview
-                  ? "Explore without an account"
-                  : "Private by default"}
+              {selfHosted ? "Local workspace" : "Private by default"}
             </strong>
             <p>
               {selfHosted
-                ? "Repository work runs on this server. Cloud projects use a separate sign-in."
-                : preview
-                  ? "Drafts stay open across site navigation. Export a copy to keep them."
-                  : "Workspace membership never grants access to private chats."}
+                ? "Projects stay on this server. Export your drafts before signing out."
+                : "Private chats are shared only with people you invite."}
             </p>
+          </div>
+          <div className="mobile-public-links">
+            {links.slice(1).map(([to, label]) => (
+              <Link key={to} className="workspace-nav-item" to={to}>
+                {label}
+              </Link>
+            ))}
           </div>
           <Link className="workspace-nav-item" to="/">
             <ArrowUpRight size={16} />
@@ -270,18 +274,21 @@ export default function Workspace({
   }
   const locked = preview || selfHosted;
   const hasWorkspaceSwitch = !locked && spaces.length > 0;
-  const openWork = [
-    { page: "new", kind: "start-new", title: "Start New" },
-    { page: "evolve", kind: "evolve", title: "Evolve" },
-  ].flatMap((journey) => {
-    const value = drafts[`${selfHosted ? "local" : active?.id || "guest"}:${journey.kind}`];
+  const openWork = workflows.flatMap((journey) => {
+    const value =
+      drafts[`${selfHosted ? "local" : active?.id || "guest"}:${journey.kind}`];
     if (!value || (!value.name && !value.brief && !value.projectId)) return [];
-    const hasLocalProject = selfHosted && value.localOwnerId === engine.user?.id && value.projectId;
-    return [{ ...journey, draft: value, tab: hasLocalProject ? "local" : "brief" }];
+    const hasLocalProject =
+      selfHosted && value.localOwnerId === engine.user?.id && value.projectId;
+    return [
+      { ...journey, draft: value, tab: hasLocalProject ? "local" : "brief" },
+    ];
   });
   return (
-    <div className="workspace-shell">
-      <aside className="workspace-sidebar" aria-label="Workspace menu">{sidebar()}</aside>
+    <div className="workspace-shell" data-page={page}>
+      <aside className="workspace-sidebar" aria-label="Workspace menu">
+        {sidebar()}
+      </aside>
       <dialog
         className="mobile-workspace-nav"
         ref={mobileNav}
@@ -302,16 +309,6 @@ export default function Workspace({
         <div
           className={`workspace-controls ${hasWorkspaceSwitch ? "has-workspace-switch" : ""}`}
         >
-          <Button
-            size="sm"
-            variant="ghost"
-            className="mobile-menu-trigger"
-            onClick={() => mobileNav.current.showModal()}
-            aria-label="Open workspace menu"
-          >
-            <Menu size={20} />
-            <span>Workspace</span>
-          </Button>
           {hasWorkspaceSwitch && (
             <select
               className="workspace-switch"
@@ -328,19 +325,6 @@ export default function Workspace({
           )}
         </div>
         <main className="workspace-main" id="main-content" tabIndex={-1}>
-          {!selfHosted && (
-            <div className="preview-ribbon">
-              <InfoMark />
-              <span>
-                {!preview
-                  ? "Projects and chats are saved. Export Start New and Evolve drafts to keep them."
-                  : authConfigured
-                    ? "Explore planning tools. Sign in to save projects and share private conversations."
-                    : "Explore planning tools. This build has no hosted sign-in, so export Start New and Evolve drafts to keep them."}{" "}
-                Code execution requires a configured self-hosted engine.
-              </span>
-            </div>
-          )}
           {error && (
             <p role="alert" className="alert-error">
               {error}
@@ -354,69 +338,68 @@ export default function Workspace({
           {page === "overview" && (
             <>
               <div className="page-heading">
-                <div className="section-label">{active?.name || "Your working space"}</div>
-                <h1>{openWork.length ? "Continue your work." : "Start with an app or a codebase."}</h1>
-                <p>{openWork.length ? "Reopen a planning draft or your selected local project." : "Plan a new application with Start New, or inspect existing code with Evolve."}</p>
+                <div className="section-label">
+                  {active?.name || "Workspace"}
+                </div>
+                <h1>
+                  {openWork.length
+                    ? "Continue your work."
+                    : "What will you work on?"}
+                </h1>
+                <p>
+                  {openWork.length
+                    ? "Reopen a planning draft or your selected local project."
+                    : "Choose a workflow to create a brief. Export a copy to keep it."}
+                </p>
               </div>
               {openWork.length > 0 && (
                 <section className="open-work" aria-label="Continue your work">
                   <div className="section-label">Open in this workspace</div>
                   {openWork.map((work) => (
                     <div className="open-work-row" key={work.kind}>
-                      <div className="open-work-icon"><Layers3 size={20} /></div>
+                      <div className="open-work-icon">
+                        <Layers3 size={20} />
+                      </div>
                       <div className="open-work-copy">
-                        <span>{work.title} · {work.tab === "local" ? "Local snapshot selected" : "Planning draft"}</span>
+                        <span>
+                          {work.title} ·{" "}
+                          {work.tab === "local"
+                            ? "Local snapshot selected"
+                            : "Planning draft"}
+                        </span>
                         <h2>{work.draft.name || "Untitled brief"}</h2>
                         {work.draft.brief && <p>{work.draft.brief}</p>}
                       </div>
-                      <Link className="row-link" to={`${workspacePaths[work.page]}?tab=${work.tab}`}>
+                      <Link
+                        className="row-link"
+                        to={`${workspacePaths[work.page]}?tab=${work.tab}`}
+                      >
                         Continue <ArrowRight size={16} />
                       </Link>
                     </div>
                   ))}
                 </section>
               )}
-              <div className={`overview-journeys ${openWork.length ? "has-open-work" : ""}`}>
-                <JourneyCard
-                  icon={Sparkles}
-                  number="01"
-                  title="Start New"
-                  description="Write the app requirements and export a brief. Use the self-hosted engine to prepare a starter repository."
-                  onClick={() => navigate("new")}
-                />
-                <JourneyCard
-                  icon={GitBranch}
-                  number="02"
-                  title="Evolve"
-                  description="Describe a change, analyze an authorized source snapshot locally, and review candidate issues before editing code."
-                  onClick={() => navigate("evolve")}
-                />
-              </div>
-              <div className="overview-bottom">
+              <WorkflowCards workspace />
+              <section className="overview-bottom">
                 <div>
-                  <div className="section-label">Built into both journeys</div>
-                  <h2>Explain the work with a demo script.</h2>
+                  <span className="section-label">Demo Studio</span>
+                  <h2>Write a product walkthrough.</h2>
                   <p>
-                    Demo Studio helps you plan what to show a teammate or client.
-                    Write scenes beside your brief and export them as JSON.
-                    Rendering a video is a separate step.
+                    Turn your brief into a sequence of scenes and export the
+                    script as JSON.
                   </p>
                 </div>
-                <div className="artifact-stack">
-                  <span>
-                    01 <strong>Brief</strong>
-                    <small>Requirements & acceptance criteria</small>
-                  </span>
-                  <span>
-                    02 <strong>Local run</strong>
-                    <small>Starter code & source findings</small>
-                  </span>
-                  <span>
-                    03 <strong>Demo Studio</strong>
-                    <small>Editable demo script</small>
-                  </span>
+                <div className="demo-links">
+                  {workflows.map(({ page, title, icon: Icon }) => (
+                    <Link key={page} to={workspacePaths[page] + "?tab=demo"}>
+                      <Icon size={17} />
+                      {title}
+                      <ArrowRight size={16} />
+                    </Link>
+                  ))}
                 </div>
-              </div>
+              </section>
             </>
           )}
           {(page === "new" || page === "evolve") && (
@@ -435,10 +418,10 @@ export default function Workspace({
             <>
               <div className="page-heading">
                 <div className="section-label">Organization</div>
-                <h1>Your space, your standards.</h1>
+                <h1>Workspace settings</h1>
                 <p>
-                  Supabase workspaces keep membership and settings separate from
-                  engine access.
+                  Manage team membership and workspace details separately from
+                  local engine access.
                 </p>
               </div>
               {locked ? (
@@ -446,17 +429,9 @@ export default function Workspace({
                   <ShieldCheck size={26} />
                   <h2>Workspace setup needs a hosted sign-in.</h2>
                   <p>
-                    {selfHosted
-                      ? "Local engine identity is not a Supabase identity. Use the hosted workspace to manage your team; local sessions are never forwarded."
-                      : authConfigured
-                        ? "Preview mode never creates fake accounts or database entries."
-                        : "This build has no Supabase project, so there is no workspace to create. Nothing here invents an account or a database entry."}
+                    Manage team membership in the hosted edition. Your local
+                    session is separate.
                   </p>
-                  {!selfHosted && (
-                    <Button onClick={onExit}>
-                      Return to sign in <ArrowRight size={16} />
-                    </Button>
-                  )}
                 </div>
               ) : (
                 <div className="settings-layout">
@@ -612,7 +587,7 @@ export default function Workspace({
             <>
               <div className="page-heading">
                 <div className="section-label">Activity</div>
-                <h1>See recorded work.</h1>
+                <h1>Run history</h1>
                 <p>
                   {selfHosted
                     ? "Select a project in Local run to inspect its saved analysis events."
@@ -628,15 +603,19 @@ export default function Workspace({
                     ? "Each analysis keeps its own timeline."
                     : cloudExecution.enabled
                       ? "Cloud analysis needs a running worker."
-                      : "Hosted analysis and Evolve are turned off."}
+                      : "Hosted analysis is unavailable."}
                 </h2>
                 <p>
                   {selfHosted || cloudExecution.enabled
                     ? "The worker records queued, running, completed, failed and canceled analysis attempts. Writing or exporting a brief does not start an agent or execute code."
                     : "Projects, membership and private conversations are unaffected, and the self-hosted local engine is a separate path. Writing or exporting a brief does not start an agent or execute code."}
                 </p>
-                <Button variant="outline" onClick={() => navigate(selfHosted ? "evolve" : "projects")}>
-                  {selfHosted ? "Open Evolve" : "Open projects"} <ArrowRight size={15} />
+                <Button
+                  variant="outline"
+                  onClick={() => navigate(selfHosted ? "evolve" : "projects")}
+                >
+                  {selfHosted ? "Modernize code" : "Open projects"}{" "}
+                  <ArrowRight size={15} />
                 </Button>
               </div>
               <div className="research-note">
@@ -657,34 +636,6 @@ export default function Workspace({
           )}
         </main>
       </div>
-    </div>
-  );
-}
-
-function InfoMark() {
-  return <ShieldCheck size={17} aria-hidden="true" />;
-}
-/* The heading carries the action, so the card is a real heading plus one button
-   instead of a heading nested inside a button. The overlay keeps the whole card
-   clickable without adding a second tab stop. */
-function JourneyCard({ icon: Icon, number, title, description, onClick }) {
-  return (
-    <div className="journey-card">
-      <span className="journey-card-top">
-        <span className="feature-icon">
-          <Icon size={22} />
-        </span>
-        <span className="card-number">{number}</span>
-      </span>
-      <h2>
-        <button type="button" className="journey-card-action" onClick={onClick}>
-          {title}
-        </button>
-      </h2>
-      <p>{description}</p>
-      <span className="journey-card-link" aria-hidden="true">
-        Open {title} <ArrowRight size={17} />
-      </span>
     </div>
   );
 }

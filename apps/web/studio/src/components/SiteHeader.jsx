@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
-import { ChevronRight, Menu, X } from "lucide-react";
+import { ArrowUpRight, ChevronRight, Menu, X } from "lucide-react";
 import Brand from "./Brand.jsx";
 import { Button } from "./ui/button";
 
@@ -13,28 +13,14 @@ export const workspacePaths = {
   chats: "/workspace/chats",
   activity: "/workspace/activity",
 };
-const labels = {
-  about: "About",
-  "what-we-do": "What We Do",
-  pricing: "Pricing",
-  "sign-in": "Sign in",
-  workspace: "Workspace",
-  new: "Start New",
-  evolve: "Evolve",
-  settings: "Workspaces",
-  projects: "Projects",
-  chats: "Private chats",
-  activity: "Activity",
-};
-const links = [
+export const links = [
   ["/", "Home"],
+  ["/what-we-do", "How it works"],
   ["/about", "About"],
-  ["/what-we-do", "What We Do"],
   ["/pricing", "Pricing"],
-  ["/workspace", "Workspace"],
 ];
 
-export default function SiteHeader({ user, onSignOut, selfHosted }) {
+export default function SiteHeader({ user, onSignOut, workspaceMenu, restoring }) {
   const location = useLocation();
   const [open, setOpen] = useState(false);
   const trigger = useRef(null);
@@ -60,7 +46,9 @@ export default function SiteHeader({ user, onSignOut, selfHosted }) {
       document.removeEventListener("pointerdown", close);
     };
   }, [open]);
-  const segments = location.pathname.split("/").filter(Boolean);
+  const inWorkspace = Object.values(workspacePaths).includes(
+    location.pathname.replace(/\/$/, ""),
+  );
   return (
     <>
       <a className="skip-link" href="#main-content">
@@ -79,20 +67,41 @@ export default function SiteHeader({ user, onSignOut, selfHosted }) {
             ))}
           </nav>
           <div className="site-account">
-            {selfHosted ? (
-              <span className="status-tag">Local edition</span>
-            ) : user ? (
+            {user && (
               <Button variant="ghost" size="sm" onClick={onSignOut}>
                 Sign out
               </Button>
-            ) : (
-              <Button asChild variant="outline" size="sm">
-                <Link to="/sign-in">Sign in</Link>
+            )}
+            {restoring && !user && !inWorkspace && location.pathname !== "/sign-in" && (
+              <span className="account-pending" role="status" aria-label="Checking session" />
+            )}
+            {(!restoring || user) && !inWorkspace && location.pathname !== "/sign-in" && (
+              <Link
+                className="enter-studio"
+                to={user ? "/workspace" : "/sign-in"}
+              >
+                {user ? "Workspace" : "Sign in"} <ArrowUpRight size={16} />
+              </Link>
+            )}
+            {inWorkspace && (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="mobile-menu-trigger"
+                aria-label="Open workspace menu"
+                aria-haspopup="dialog"
+                onClick={() => workspaceMenu.current?.showModal()}
+              >
+                <Menu size={20} />
               </Button>
             )}
             <Button
               ref={trigger}
-              className="site-menu-trigger"
+              className={
+                inWorkspace
+                  ? "site-menu-trigger outside-studio"
+                  : "site-menu-trigger"
+              }
               variant="ghost"
               size="icon"
               aria-label={open ? "Close navigation" : "Open navigation"}
@@ -124,32 +133,8 @@ export default function SiteHeader({ user, onSignOut, selfHosted }) {
             ))}
           </nav>
         )}
+        <div className="reading-progress" aria-hidden="true" />
       </header>
-      {segments.length > 0 && (
-        <div className="route-trail">
-          <nav aria-label="Breadcrumb">
-            <ol>
-              <li>
-                <Link to="/">Home</Link>
-              </li>
-              {segments.map((part, index) => (
-                <li key={index}>
-                  <ChevronRight size={12} aria-hidden="true" />
-                  {index === segments.length - 1 ? (
-                    <span aria-current="page">
-                      {labels[part] || "Page not found"}
-                    </span>
-                  ) : (
-                    <Link to={`/${segments.slice(0, index + 1).join("/")}`}>
-                      {labels[part] || part}
-                    </Link>
-                  )}
-                </li>
-              ))}
-            </ol>
-          </nav>
-        </div>
-      )}
     </>
   );
 }

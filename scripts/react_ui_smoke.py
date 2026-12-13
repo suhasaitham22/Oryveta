@@ -70,6 +70,7 @@ def _open_nav(page, label):
 
 
 def _click_primary(page, label):
+    page.locator('.site-links:visible, [aria-label="Open navigation"]:visible').first.wait_for()
     if page.get_by_role("button", name="Open navigation").is_visible():
         page.get_by_role("button", name="Open navigation").click()
         nav = page.get_by_role("navigation", name="Mobile primary navigation")
@@ -85,7 +86,7 @@ def _check_pricing_and_evidence(page, origin, prefix=""):
     assert response is not None and response.status == 200
     page.reload(wait_until="domcontentloaded")
     expect(page).to_have_title(re.compile(r"Pricing"))
-    expect(page.get_by_role("navigation", name="Breadcrumb").locator("[aria-current=page]")).to_have_text("Pricing")
+    expect(page.locator(".page-hero .section-label")).to_have_text("Pricing")
     _assert_no_overflow(page)
     for label in ("Attribution", "Font license"):
         href = page.get_by_role("link", name=label, exact=True).get_attribute("href")
@@ -111,12 +112,13 @@ def _check_pricing_and_evidence(page, origin, prefix=""):
     assert patch == receipt["patch"].encode("utf-8")
     _click_primary(page, "Pricing")
     page.wait_for_url(pricing)
-    # The offered entry is the existing free workspace, not a pretend purchase.
-    trial = page.locator(f'main a[href^="{prefix}/workspace"]').first
-    destination = trial.get_attribute("href")
-    trial.click()
-    page.wait_for_url(f"{origin}{destination}")
-    expect(page.locator(".workspace-shell")).to_be_visible()
+    page.locator(f'main a[href="{prefix}/sign-in"]').first.click()
+    page.wait_for_url(f"{origin}{prefix}/sign-in")
+    expect(page.locator(".workspace-shell")).to_have_count(0)
+    expect(page.get_by_role("link", name="Sign in with GitHub or email")).to_be_visible()
+    if prefix:
+        page.get_by_role("button", name="Sign in to local demo").click()
+        expect(page.locator(".workspace-shell")).to_be_visible()
     print("PASS pricing reload/navigation, free entry and downloadable recorded evidence", prefix or "/")
 
 
@@ -138,12 +140,12 @@ def _check_navigation(page, origin, prefix=""):
         assert mobile.is_visible()
         page.keyboard.press("Escape")
         expect(page.get_by_role("button", name="Open navigation")).to_be_focused()
-    page.get_by_role("navigation", name="Breadcrumb").get_by_role("link", name="Home", exact=True).click()
+    page.get_by_role("link", name="Oryveta Home").click()
     page.wait_for_url(root)
     _assert_no_back_control(page)
 
     page.goto(what_we_do, wait_until="domcontentloaded")
-    page.get_by_role("link", name="Home", exact=True).last.click()
+    page.get_by_role("link", name="Oryveta Home").click()
     page.wait_for_url(root)
     _click_primary(page, "About")
     page.wait_for_url(about)
@@ -155,20 +157,23 @@ def _check_navigation(page, origin, prefix=""):
     page.wait_for_url(root)
 
     page.goto(f"{new}?tab=brief", wait_until="domcontentloaded")
+    if not prefix:
+        page.wait_for_url(f"{origin}/sign-in?*")
+        expect(page.locator(".workspace-shell")).to_have_count(0)
+        assert page.request.get(f"{origin}/assets/navigation-smoke-missing.js").status == 404
+        return
     page.get_by_label("Project name").fill("History draft")
     page.get_by_label("Describe the product").fill(
         "A draft retained while navigating public pages and returning to the workflow."
     )
-    _click_primary(page, "Home")
+    page.get_by_role("link", name="Oryveta Home").click()
     page.wait_for_url(root)
     _assert_no_back_control(page)
     page.go_back()
     page.wait_for_url(f"{new}?tab=brief")
     assert page.get_by_label("Project name").input_value() == "History draft"
     assert page.get_by_label("Describe the product").input_value().startswith("A draft retained")
-    page.get_by_role("navigation", name="Breadcrumb").get_by_role(
-        "link", name="Home", exact=True
-    ).click()
+    page.get_by_role("link", name="Oryveta Home").click()
     page.wait_for_url(root)
     _click_primary(page, "About")
     page.wait_for_url(about)
@@ -178,9 +183,9 @@ def _check_navigation(page, origin, prefix=""):
     page.wait_for_url(about)
     page.go_back()
     page.wait_for_url(root)
-    _click_primary(page, "Workspace")
+    page.locator("header").get_by_role("link", name="Workspace", exact=True).click()
     page.wait_for_url(workspace)
-    _open_nav(page, "Start New")
+    _open_nav(page, "Build from scratch")
     page.wait_for_url(new)
     assert page.get_by_label("Project name").input_value() == "History draft"
     assert page.get_by_label("Describe the product").input_value().startswith("A draft retained")
@@ -205,9 +210,7 @@ def _check_navigation(page, origin, prefix=""):
     _assert_no_back_control(page)
     page.go_back()
     page.wait_for_url(f"{new}?tab=demo")
-    page.get_by_role("navigation", name="Breadcrumb").get_by_role(
-        "link", name="Workspace", exact=True
-    ).click()
+    _open_nav(page, "Overview")
     page.wait_for_url(workspace)
     page.go_back()
     page.wait_for_url(f"{new}?tab=demo")
@@ -230,8 +233,15 @@ def _check_hosted(page, base_url):
     deep_response = page.goto(f"{base_url}/about", wait_until="domcontentloaded", timeout=30000)
     assert deep_response is not None and deep_response.status == 200
     page.goto(f"{base_url}/workspace/new?tab=brief", wait_until="domcontentloaded", timeout=30000)
-    page.get_by_role("heading", name="Start New").wait_for()
-    start_tabs = page.get_by_label("Start New workflow")
+    page.wait_for_url(f"{base_url}/sign-in?*")
+    expect(page.locator(".workspace-shell")).to_have_count(0)
+    expect(page.get_by_role("link", name="Sign in with GitHub or email")).to_be_visible()
+
+
+def _check_storyboards(page, api_url):
+    page.goto(f"{api_url}/studio/workspace/new?tab=brief", wait_until="domcontentloaded")
+    page.get_by_role("heading", name="Build from scratch").wait_for()
+    start_tabs = page.get_by_label("Build from scratch workflow")
     start_tabs.get_by_role("tab", name="Local run").click()
     start_tabs.get_by_role("tab", name="Brief").click()
     page.get_by_label("Project name").fill("Browser draft")
@@ -245,8 +255,8 @@ def _check_hosted(page, base_url):
     _assert_no_back_control(page)
     start_tabs.get_by_role("tab", name="Demo Studio").click()
     assert page.get_by_label("Headline").input_value() == "Edited start headline"
-    _open_nav(page, "Evolve")
-    evolve_tabs = page.get_by_label("Evolve workflow")
+    _open_nav(page, "Modernize code")
+    evolve_tabs = page.get_by_label("Modernize code workflow")
     evolve_tabs.get_by_role("tab", name="Brief").click()
     page.get_by_label("Repository URL or name").fill("Billing service")
     page.get_by_label("What should be improved?").fill("Review a bounded change in the billing service.")
@@ -265,7 +275,7 @@ def _check_hosted(page, base_url):
     expect(evolve_tabs.get_by_role("tab", name="Brief", exact=True)).to_be_focused()
     assert page.get_by_label("Repository URL or name").input_value() == "Billing service"
     _assert_no_back_control(page)
-    _open_nav(page, "Start New")
+    _open_nav(page, "Build from scratch")
     page.get_by_role("tab", name="Demo Studio").click()
     assert page.get_by_label("Headline").input_value() == "Edited start headline"
     _assert_no_overflow(page)
@@ -281,11 +291,17 @@ def _check_local(page, api_url):
     assert deep_response is not None and deep_response.status == 200
     page.goto(f"{api_url}/studio", wait_until="domcontentloaded", timeout=30000)
     assert page.url.endswith("/studio/")
-    _click_primary(page, "Workspace")
+    entry = page.locator("header .enter-studio")
+    entry.wait_for()
+    if entry.inner_text().strip() == "Sign in":
+        entry.click()
+        page.get_by_role("button", name="Sign in to local demo").click()
+    else:
+        entry.click()
     page.wait_for_url(f"{api_url}/studio/workspace")
-    _open_nav(page, "Evolve")
+    _check_storyboards(page, api_url)
+    _open_nav(page, "Modernize code")
     page.get_by_role("tab", name="Local run", exact=True).click()
-    page.get_by_role("button", name="Sign in to local demo").click()
     page.get_by_role("button", name="Import & analyze").wait_for()
     page.get_by_label("Repository ZIP").set_input_files({
         "name": "smoke.zip",
@@ -355,7 +371,7 @@ def run():
         api_url = f"http://127.0.0.1:{server.server_port}"
     try:
         with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(headless=True)
+            browser = playwright.chromium.launch(headless=True, channel=os.environ.get("BROWSER_CHANNEL"))
             for label, width in (("desktop", 1440), ("tablet", 768), ("mobile", 390)):
                 context = browser.new_context(viewport={"width": width, "height": 880})
                 page = context.new_page()
@@ -376,7 +392,7 @@ def run():
                         _check_spatial_scene(page, api_url)
                 assert not errors, (label, errors)
                 assert not backend_requests, "Unconfigured/local browser contacted hosted Supabase"
-                scenario = "local API lifecycle" if os.environ.get("ORYVETA_SMOKE_API_URL") else "hosted boundary and contextual story"
+                scenario = "local API lifecycle" if os.environ.get("ORYVETA_SMOKE_API_URL") else "hosted authentication boundary"
                 print("PASS", label, scenario, "overflow")
                 context.close()
             reduced = browser.new_context(reduced_motion="reduce", viewport={"width": 390, "height": 844})

@@ -48,7 +48,7 @@ export default function Journey({
     });
   }
   const isNew = kind === "start-new";
-  const title = isNew ? "Start New" : "Evolve";
+  const title = isNew ? "Build from scratch" : "Modernize code";
   function edit(values) {
     setExported(false);
     onChange(values);
@@ -84,17 +84,23 @@ export default function Journey({
     <div>
       <div className="page-heading journey-heading">
         <div>
-          <h1>{title}</h1>
+          <span className="section-label">
+            {isNew ? "02 / New application" : "01 / Existing codebase"}
+          </span>
+          <h1>{isNew ? "Build from scratch" : "Modernize code"}</h1>
           <p>
             {isNew
-              ? "Describe the app you need and export its brief. Prepare starter code with the self-hosted engine."
-              : "Describe a change, inspect source with the self-hosted engine, and review the findings before editing code."}
+              ? "Write a brief, then generate starter code locally."
+              : "Plan a change, inspect the source locally and review the findings."}
           </p>
         </div>
         {draft.name && (
           <div className="journey-context">
             <FileText size={17} />
-            <div><strong>{draft.name}</strong><span>Current brief · in this workspace</span></div>
+            <div>
+              <strong>{draft.name}</strong>
+              <span>Current brief · in this workspace</span>
+            </div>
           </div>
         )}
       </div>
@@ -116,10 +122,10 @@ export default function Journey({
         <TabsContent value="brief">
           <div className="brief-layout">
             <form className="surface-panel brief-form" onSubmit={exportBrief}>
-              <div className="section-label">01 / Define the outcome</div>
+              <div className="section-label">Project brief</div>
               <h2>
                 {isNew
-                  ? "What should this help someone do?"
+                  ? "What are you building?"
                   : "What needs to work better?"}
               </h2>
               <label className="field-label">
@@ -172,16 +178,25 @@ export default function Journey({
                 </p>
               )}
               <p className="fine-print">
-                Brief and demo edits stay in this open workspace. Export a
-                copy before closing or reloading the page.
+                Brief and demo edits stay in this open workspace. Export a copy
+                before closing or reloading the page.
               </p>
             </form>
             <aside className="journey-guide" aria-label="Workflow guidance">
-              <div className="section-label">Keep the scope useful</div>
+              <div className="section-label">Workflow</div>
               <h3>What happens next?</h3>
               <ol>
                 <li>
-                  <span>01</span>
+                  <span
+                    className={
+                      draft.name.trim().length >= 2 &&
+                      draft.brief.trim().length >= 10
+                        ? "complete"
+                        : ""
+                    }
+                  >
+                    01
+                  </span>
                   <div>
                     <strong>Define</strong>
                     <p>Record the customer task and what success means.</p>
@@ -204,12 +219,15 @@ export default function Journey({
                   <span>03</span>
                   <div>
                     <strong>Explain</strong>
-                    <p>Write a demo script to show the intended user experience.</p>
+                    <p>
+                      Write a demo script to show the intended user experience.
+                    </p>
                   </div>
                 </li>
               </ol>
               <Button variant="outline" onClick={() => selectTab("local")}>
-                {isNew ? "Prepare locally" : "Inspect locally"} <ArrowRight size={15} />
+                {isNew ? "Prepare locally" : "Inspect locally"}{" "}
+                <ArrowRight size={15} />
               </Button>
               <div className="boundary-note">
                 <Info size={17} />
